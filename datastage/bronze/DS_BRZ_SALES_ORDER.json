@@ -19,7 +19,7 @@
               "label": "SRC_RAW_ORDER",
               "x_pos": 60,
               "y_pos": 100,
-              "description": "당일 적재분 주문"
+              "description": "당일 적재분 주문\n■ 입력할 값\n- 커넥션: CONN_WXD_PRESTO\n- read_mode: select\n- select_statement: SELECT order_id, order_no, cust_id, order_amt, order_stat, order_dtm FROM #PS_ICEBERG.CATALOG#.#PS_ICEBERG.RAW_SCHEMA#.ora_sales__tb_order WHERE _load_dt = DATE '#LOAD_DT#'\n- runtime_column_propagation: false"
             }
           },
           "outputs": [
@@ -32,17 +32,7 @@
               },
               "schema_ref": "e83671d5-6010-59d4-8449-94933b8654d0"
             }
-          ],
-          "connection": {
-            "ref": "CONN_WXD_PRESTO",
-            "properties": {
-              "read_mode": "select",
-              "select_statement": "SELECT order_id, order_no, cust_id, order_amt, order_stat, order_dtm FROM #PS_ICEBERG.CATALOG#.#PS_ICEBERG.RAW_SCHEMA#.ora_sales__tb_order WHERE _load_dt = DATE '#LOAD_DT#'"
-            }
-          },
-          "parameters": {
-            "runtime_column_propagation": false
-          }
+          ]
         },
         {
           "id": "33e5ab31-b4a6-5a10-9215-c59f497d46a9",
@@ -53,7 +43,7 @@
               "label": "SRC_RAW_CUSTOMER",
               "x_pos": 60,
               "y_pos": 300,
-              "description": "기준일 이전 최신 스냅샷 고객 (FULL 적재 테이블)"
+              "description": "기준일 이전 최신 스냅샷 고객 (FULL 적재 테이블)\n■ 입력할 값\n- 커넥션: CONN_WXD_PRESTO\n- read_mode: select\n- select_statement: SELECT cust_id, cust_nm, cust_grade, region_cd, 'Y' AS cust_exists FROM #PS_ICEBERG.CATALOG#.#PS_ICEBERG.RAW_SCHEMA#.ora_sales__tb_customer WHERE _load_dt = (SELECT max(_load_dt) FROM #PS_ICEBERG.CATALOG#.#PS_ICEBERG.RAW_SCHEMA#.ora_sales__tb_customer WHERE _load_dt <= DATE '#LOAD_DT#')\n- runtime_column_propagation: false"
             }
           },
           "outputs": [
@@ -66,17 +56,7 @@
               },
               "schema_ref": "8a176644-e2b7-50e7-892b-ab8eea56c475"
             }
-          ],
-          "connection": {
-            "ref": "CONN_WXD_PRESTO",
-            "properties": {
-              "read_mode": "select",
-              "select_statement": "SELECT cust_id, cust_nm, cust_grade, region_cd, 'Y' AS cust_exists FROM #PS_ICEBERG.CATALOG#.#PS_ICEBERG.RAW_SCHEMA#.ora_sales__tb_customer WHERE _load_dt = (SELECT max(_load_dt) FROM #PS_ICEBERG.CATALOG#.#PS_ICEBERG.RAW_SCHEMA#.ora_sales__tb_customer WHERE _load_dt <= DATE '#LOAD_DT#')"
-            }
-          },
-          "parameters": {
-            "runtime_column_propagation": false
-          }
+          ]
         },
         {
           "id": "dff3044c-c2a0-5723-aa98-6c7821b69abc",
@@ -87,7 +67,7 @@
               "label": "JOIN_ORDER_CUST",
               "x_pos": 320,
               "y_pos": 200,
-              "description": "주문 기준 left outer join (고객 없는 주문도 유지)"
+              "description": "주문 기준 left outer join (고객 없는 주문도 유지)\n■ 입력할 값\n- operator: leftouterjoin\n- key_properties: [{\"key\": \"cust_id\"}]\n- inputlink_ordering_list: [{\"link_label\": \"Left\", \"link_name\": \"Lnk_Order\"}, {\"link_label\": \"Right\", \"link_name\": \"Lnk_Cust\"}]\n- runtime_column_propagation: false\n- [Lnk_Order] partitioning: {\"type\": \"hash\", \"keys\": [\"cust_id\"], \"perform_sort\": true}\n- [Lnk_Cust] partitioning: {\"type\": \"hash\", \"keys\": [\"cust_id\"], \"perform_sort\": true}"
             }
           },
           "inputs": [
@@ -98,16 +78,7 @@
                   "id": "3d893431-d4a3-5a51-86a5-7c7ac40697c4",
                   "node_id_ref": "a9d1cc54-9790-5a8e-b155-120b9e3d9d25",
                   "port_id_ref": "68da90e6-b23b-57a0-8e89-37b11087c8ee",
-                  "link_name": "Lnk_Order",
-                  "parameters": {
-                    "partitioning": {
-                      "type": "hash",
-                      "keys": [
-                        "cust_id"
-                      ],
-                      "perform_sort": true
-                    }
-                  }
+                  "link_name": "Lnk_Order"
                 }
               ],
               "app_data": {
@@ -124,16 +95,7 @@
                   "id": "e39e9544-4b1a-5659-a07c-142dbf567b10",
                   "node_id_ref": "33e5ab31-b4a6-5a10-9215-c59f497d46a9",
                   "port_id_ref": "1eef5658-eedc-5e6b-ab3e-7fce8fd1b306",
-                  "link_name": "Lnk_Cust",
-                  "parameters": {
-                    "partitioning": {
-                      "type": "hash",
-                      "keys": [
-                        "cust_id"
-                      ],
-                      "perform_sort": true
-                    }
-                  }
+                  "link_name": "Lnk_Cust"
                 }
               ],
               "app_data": {
@@ -155,25 +117,6 @@
               "schema_ref": "8ab02c30-24aa-5578-9fe6-96d8255b5ee3"
             }
           ],
-          "parameters": {
-            "operator": "leftouterjoin",
-            "key_properties": [
-              {
-                "key": "cust_id"
-              }
-            ],
-            "inputlink_ordering_list": [
-              {
-                "link_label": "Left",
-                "link_name": "Lnk_Order"
-              },
-              {
-                "link_label": "Right",
-                "link_name": "Lnk_Cust"
-              }
-            ],
-            "runtime_column_propagation": false
-          },
           "runtime_ref": "pxOsh"
         },
         {
@@ -185,7 +128,7 @@
               "label": "XFM_STANDARDIZE",
               "x_pos": 580,
               "y_pos": 200,
-              "description": "표준화(Trim/Upcase), 기본값, 파생 컬럼, 감사 컬럼"
+              "description": "표준화(Trim/Upcase), 기본값, 파생 컬럼, 감사 컬럼\n■ 입력할 값\n- runtime_column_propagation: false\n- constraints: [{\"link_name\": \"Lnk_Brz\", \"expression\": \"Not(IsNull(Lnk_Join.order_id))\"}, {\"link_name\": \"Lnk_Reject\", \"otherwise\": true}]\n- [Lnk_Brz] order_id = Lnk_Join.order_id\n- [Lnk_Brz] order_no = Trim(Lnk_Join.order_no)\n- [Lnk_Brz] order_dtm = Lnk_Join.order_dtm\n- [Lnk_Brz] order_ym = TimestampToString(Lnk_Join.order_dtm, \"%yyyy%mm\")\n- [Lnk_Brz] order_amt = If IsNull(Lnk_Join.order_amt) Then 0 Else Lnk_Join.order_amt\n- [Lnk_Brz] order_stat = Upcase(Trim(Lnk_Join.order_stat))\n- [Lnk_Brz] cust_id = Lnk_Join.cust_id\n- [Lnk_Brz] cust_nm = If IsNull(Lnk_Join.cust_nm) Then SetNull() Else Trim(Lnk_Join.cust_nm)\n- [Lnk_Brz] cust_grade = If IsNull(Lnk_Join.cust_grade) Then 'UNKNOWN' Else Upcase(Lnk_Join.cust_grade)\n- [Lnk_Brz] region_cd = Lnk_Join.region_cd\n- [Lnk_Brz] cust_match_yn = If IsNull(Lnk_Join.cust_exists) Then 'N' Else 'Y'\n- [Lnk_Brz] _src_load_dt = StringToDate('#LOAD_DT#', \"%yyyy-%mm-%dd\")\n- [Lnk_Brz] _brz_load_ts = CurrentTimestamp()\n- [Lnk_Reject] order_id = Lnk_Join.order_id\n- [Lnk_Reject] order_no = Lnk_Join.order_no\n- [Lnk_Reject] cust_id = Lnk_Join.cust_id\n- [Lnk_Reject] order_amt = Lnk_Join.order_amt\n- [Lnk_Reject] order_stat = Lnk_Join.order_stat\n- [Lnk_Reject] order_dtm = Lnk_Join.order_dtm\n- [Lnk_Reject] cust_nm = Lnk_Join.cust_nm\n- [Lnk_Reject] cust_grade = Lnk_Join.cust_grade\n- [Lnk_Reject] region_cd = Lnk_Join.region_cd\n- [Lnk_Reject] cust_exists = Lnk_Join.cust_exists"
             }
           },
           "inputs": [
@@ -227,19 +170,6 @@
               "schema_ref": "90c2e7b7-7693-5019-9348-1905d73ffa33"
             }
           ],
-          "parameters": {
-            "runtime_column_propagation": false,
-            "constraints": [
-              {
-                "link_name": "Lnk_Brz",
-                "expression": "Not(IsNull(Lnk_Join.order_id))"
-              },
-              {
-                "link_name": "Lnk_Reject",
-                "otherwise": true
-              }
-            ]
-          },
           "runtime_ref": "pxOsh"
         },
         {
@@ -251,7 +181,7 @@
               "label": "TGT_BRONZE_SALES_ORDER",
               "x_pos": 840,
               "y_pos": 120,
-              "description": "order_id 기준 MERGE → 같은 날 재실행해도 중복 없음"
+              "description": "order_id 기준 MERGE → 같은 날 재실행해도 중복 없음\n■ 입력할 값\n- 커넥션: CONN_WXD_PRESTO\n- catalog_name: #PS_ICEBERG.CATALOG#\n- schema_name: #PS_ICEBERG.BRZ_SCHEMA#\n- table_name: sales_order\n- write_mode: merge\n- key_column_names: order_id\n- table_action: append\n- runtime_column_propagation: false"
             }
           },
           "inputs": [
@@ -272,21 +202,7 @@
               },
               "schema_ref": "0de28692-18df-5a3d-9668-8f2c5d904550"
             }
-          ],
-          "connection": {
-            "ref": "CONN_WXD_PRESTO",
-            "properties": {
-              "catalog_name": "#PS_ICEBERG.CATALOG#",
-              "schema_name": "#PS_ICEBERG.BRZ_SCHEMA#",
-              "table_name": "sales_order",
-              "write_mode": "merge",
-              "key_column_names": "order_id",
-              "table_action": "append"
-            }
-          },
-          "parameters": {
-            "runtime_column_propagation": false
-          }
+          ]
         },
         {
           "id": "40af0029-c52f-5692-82eb-39bb23f8d7d1",
@@ -297,7 +213,7 @@
               "label": "PEEK_REJECT",
               "x_pos": 840,
               "y_pos": 320,
-              "description": "order_id 가 없는 비정상 행 → 로그 확인용"
+              "description": "order_id 가 없는 비정상 행 → 로그 확인용\n■ 입력할 값\n- all_records: true"
             }
           },
           "inputs": [
@@ -319,9 +235,6 @@
               "schema_ref": "90c2e7b7-7693-5019-9348-1905d73ffa33"
             }
           ],
-          "parameters": {
-            "all_records": true
-          },
           "runtime_ref": "pxOsh"
         }
       ],
@@ -923,16 +836,10 @@
       "name": "pxOsh"
     }
   ],
-  "external_paramsets": [
-    {
-      "name": "PS_ICEBERG",
-      "ref": "<PS_ICEBERG 자산 ID>"
-    }
-  ],
   "app_data": {
     "ui_data": {
       "name": "DS_BRZ_SALES_ORDER",
-      "description": "raw 주문/고객 조인 → bronze.sales_order (MERGE)"
+      "description": "raw 주문/고객 조인 → bronze.sales_order (MERGE) | 연결할 파라미터 셋: PS_ICEBERG"
     }
   }
 }

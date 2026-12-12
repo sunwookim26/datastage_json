@@ -19,7 +19,7 @@
               "label": "SRC_COS_CSV",
               "x_pos": 60,
               "y_pos": 160,
-              "description": "파이프라인 extract 단계가 올린 CSV (헤더 = Vault 필드명)"
+              "description": "파이프라인 extract 단계가 올린 CSV (헤더 = Vault 필드명)\n■ 입력할 값\n- 커넥션: CONN_COS_LANDING\n- bucket: #PS_COS.BUCKET#\n- file_name: #FILE_KEY#\n- file_format: csv\n- first_line_header: true\n- infer_schema: true\n- encoding: UTF-8\n- quote_character: double_quote\n- runtime_column_propagation: true"
             }
           },
           "outputs": [
@@ -32,22 +32,7 @@
               },
               "schema_ref": "c1926550-d610-52d3-bfe2-7ead0619a6b8"
             }
-          ],
-          "connection": {
-            "ref": "CONN_COS_LANDING",
-            "properties": {
-              "bucket": "#PS_COS.BUCKET#",
-              "file_name": "#FILE_KEY#",
-              "file_format": "csv",
-              "first_line_header": true,
-              "infer_schema": true,
-              "encoding": "UTF-8",
-              "quote_character": "double_quote"
-            }
-          },
-          "parameters": {
-            "runtime_column_propagation": true
-          }
+          ]
         },
         {
           "id": "af00bdab-cd99-532a-ae98-0c9316fdf8d2",
@@ -58,7 +43,7 @@
               "label": "XFM_ADD_AUDIT",
               "x_pos": 320,
               "y_pos": 160,
-              "description": "Vault 필드는 그대로(문자열), 감사 컬럼만 추가"
+              "description": "Vault 필드는 그대로(문자열), 감사 컬럼만 추가\n■ 입력할 값\n- runtime_column_propagation: true\n- [Lnk_Tgt] _load_dt = StringToDate('#LOAD_DT#', \"%yyyy-%mm-%dd\")\n- [Lnk_Tgt] _load_ts = CurrentTimestamp()\n- [Lnk_Tgt] _src_system = '#SRC_SYSTEM#'"
             }
           },
           "inputs": [
@@ -91,9 +76,6 @@
               "schema_ref": "dc2c1638-296b-55f8-b747-c7927845d484"
             }
           ],
-          "parameters": {
-            "runtime_column_propagation": true
-          },
           "runtime_ref": "pxOsh"
         },
         {
@@ -105,7 +87,7 @@
               "label": "TGT_ICEBERG_RAW",
               "x_pos": 580,
               "y_pos": 160,
-              "description": "append (테이블은 prepare 단계에서 생성)"
+              "description": "append (테이블은 prepare 단계에서 생성)\n■ 입력할 값\n- 커넥션: CONN_WXD_PRESTO\n- catalog_name: #PS_ICEBERG.CATALOG#\n- schema_name: #TGT_SCHEMA#\n- table_name: #TGT_TABLE#\n- write_mode: insert\n- table_action: append\n- runtime_column_propagation: true"
             }
           },
           "inputs": [
@@ -126,20 +108,7 @@
               },
               "schema_ref": "dc2c1638-296b-55f8-b747-c7927845d484"
             }
-          ],
-          "connection": {
-            "ref": "CONN_WXD_PRESTO",
-            "properties": {
-              "catalog_name": "#PS_ICEBERG.CATALOG#",
-              "schema_name": "#TGT_SCHEMA#",
-              "table_name": "#TGT_TABLE#",
-              "write_mode": "insert",
-              "table_action": "append"
-            }
-          },
-          "parameters": {
-            "runtime_column_propagation": true
-          }
+          ]
         }
       ],
       "parameters": {
@@ -260,20 +229,10 @@
       "name": "pxOsh"
     }
   ],
-  "external_paramsets": [
-    {
-      "name": "PS_ICEBERG",
-      "ref": "<PS_ICEBERG 자산 ID>"
-    },
-    {
-      "name": "PS_COS",
-      "ref": "<PS_COS 자산 ID>"
-    }
-  ],
   "app_data": {
     "ui_data": {
       "name": "DS_RAW_VEEVA_GENERIC",
-      "description": "Object Storage 의 Veeva 추출 CSV → Iceberg raw (범용)"
+      "description": "Object Storage 의 Veeva 추출 CSV → Iceberg raw (범용) | 연결할 파라미터 셋: PS_ICEBERG, PS_COS"
     }
   }
 }

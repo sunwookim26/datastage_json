@@ -33,6 +33,7 @@ DS_OP = {
     "join": "PxJoin",
     "transformer": "CTransformerStage",
     "peek": "PxPeek",
+    "row_generator": "PxRowGenerator",
 }
 # Orchestration Pipeline 노드 op ('run-bash-script' 는 SDK 문서에서 확인된 ID, 나머지는 같은 규칙으로 추정)
 PIPE_OP = {
@@ -808,29 +809,143 @@ def paramsets():
 
 
 # =================================================================================
-def build_all():
+# =================================================================================
+# import 용 뼈대 변환 / 접속 확인용 PROBE / ZIP / Bash 노드 스크립트 파일
+# =================================================================================
+def _fmt(v):
+    return v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+
+
+def skeleton(doc):
+    """import 실패 위험이 있는 추측 속성(커넥션·노드 속성·파라미터 셋 참조)을 빼고
+    노드·링크·배치·컬럼만 남긴다. 뺀 값은 노드 설명(description)에 '입력할 값'으로 옮긴다."""
+    doc = json.loads(json.dumps(doc))
+    schemas = {sc["id"]: sc for sc in doc.get("schemas", [])}
+    for p in doc["pipelines"]:
+        for n in p["nodes"]:
+            ui_d = n["app_data"]["ui_data"]
+            lines = [ui_d.get("description", "")] if ui_d.get("description") else []
+            todo = []
+            conn = n.pop("connection", None)
+            if conn:
+                todo.append(f"커넥션: {conn['ref']}")
+                todo += [f"{k}: {_fmt(v)}" for k, v in conn.get("properties", {}).items()]
+            for k, v in (n.pop("parameters", None) or {}).items():
+                todo.append(f"{k}: {_fmt(v)}")
+            for pt in n.get("inputs", []):
+                for lk in pt.get("links", []):
+                    for k, v in (lk.pop("parameters", None) or {}).items():
+                        todo.append(f"[{lk.get('link_name')}] {k}: {_fmt(v)}")
+            if n.get("op") == DS_OP["transformer"]:
+                for pt in n.get("outputs", []):
+                    sc = schemas.get(pt.get("schema_ref"), {})
+                    for f in sc.get("fields", []):
+                        if f.get("app_data", {}).get("derivation"):
+                            todo.append(f"[{pt['app_data']['ui_data']['label']}] {f['name']} = "
+                                        f"{f['app_data']['derivation']}")
+            if todo:
+                lines.append("■ 입력할 값\n" + "\n".join("- " + t for t in todo))
+            if lines:
+                ui_d["description"] = "\n".join(lines)
+    ps = [x["name"] for x in doc.pop("external_paramsets", [])]
+    if ps:
+        doc["app_data"]["ui_data"]["description"] += " | 연결할 파라미터 셋: " + ", ".join(ps)
+    return doc
+
+
+def ds_probe():
+    """import 형식 확인용 최소 플로우: Row Generator → Peek (커넥션 없음)."""
+    n = "DS_PROBE_IMPORT"
+    nodes = [
+        {"id": uid(n, "gen"), "type": "execution_node", "op": DS_OP["row_generator"],
+         "app_data": ui("Row_Generator_1", 80, 120, "import 확인용"),
+         "outputs": [out_port(n, "gen", "Link_1", "s1")], "runtime_ref": DS_RUNTIME["id"]},
+        {"id": uid(n, "peek"), "type": "execution_node", "op": DS_OP["peek"],
+         "app_data": ui("Peek_1", 320, 120, "import 확인용"),
+         "inputs": [in_port(n, "peek", "Link_1", "gen", "s1")], "runtime_ref": DS_RUNTIME["id"]},
+    ]
+    schemas = [record(n, "s1", [fld("COLUMN_1", "VARCHAR", 100)])]
+    return n, flow_doc(n, "import 형식 확인용 (노드 2개, 링크 1개)", nodes, schemas, [], [], [], DS_RUNTIME)
+
+
+ZIP_FORMATS = {
+    # A: export 파일처럼 data_intg_flow/<이름>.json 에 플로우 문서를 그대로
+    "A": lambda doc: doc,
+    # B: REST API(플로우 생성) 요청 본문 형태로 감싼 것
+    "B": lambda doc: {"pipeline_flows": doc},
+}
+
+
+def zip_bytes(entries):
+    """항상 같은 결과가 나오도록 파일 시각을 고정한 ZIP."""
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in sorted(entries.items()):
+            info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
+    return buf.getvalue()
+
+
+def bash_node_files(name, doc):
+    """파이프라인 Bash 노드 스크립트를 화면에 붙여 넣기 쉽게 파일로 뽑는다."""
     out = {}
-    for fn in (ds_raw_dbms, ds_raw_veeva, ds_brz_sales_order, pl_raw_dbms, pl_raw_veeva, pl_master):
+    for p in doc["pipelines"]:
+        for n in p["nodes"]:
+            prm = n.get("parameters") or {}
+            if n.get("op") != PIPE_OP["bash"] or "script" not in prm:
+                continue
+            label = n["app_data"]["ui_data"]["label"]
+            env_lines = "\n".join(f"#   {k} = {v}" for k, v in (prm.get("env_variables") or {}).items())
+            head = (f"# 파이프라인: {name}  /  노드: {label}  (Run Bash script)\n"
+                    f"# 설명: {n['app_data']['ui_data'].get('description', '')}\n"
+                    f"# 오류 처리: {prm.get('error_policy', 'fail_on_error')}\n"
+                    "# 노드의 환경 변수에 아래를 설정 (오른쪽은 파이프라인 식):\n" + env_lines + "\n\n")
+            out[os.path.join("scripts", "bash_nodes", f"{name}__{label}.sh")] = head + prm["script"]
+    return out
+
+
+def build_all():
+    out, binaries = {}, {}
+    flows = {}
+    for fn in (ds_raw_dbms, ds_raw_veeva, ds_brz_sales_order):
+        name, folder, doc = fn()
+        flows[name] = skeleton(doc)
+        out[os.path.join(folder, name + ".json")] = flows[name]
+    for fn in (pl_raw_dbms, pl_raw_veeva, pl_master):
         name, folder, doc = fn()
         out[os.path.join(folder, name + ".json")] = doc
+        for rel, text in bash_node_files(name, doc).items():
+            binaries[rel] = text.encode("utf-8")
     for name, folder, doc in paramsets():
         out[os.path.join(folder, name + ".json")] = doc
-    return {k: json.dumps(v, ensure_ascii=False, indent=2) + "\n" for k, v in out.items()}
+
+    probe_name, probe = ds_probe()
+    dump = lambda d: (json.dumps(d, ensure_ascii=False, indent=2) + "\n").encode("utf-8")  # noqa: E731
+    for fmt, wrap in ZIP_FORMATS.items():
+        binaries[f"dist/PROBE_{fmt}.zip"] = zip_bytes({f"data_intg_flow/{probe_name}.json": dump(wrap(probe))})
+        binaries[f"dist/DATASTAGE_FLOWS_{fmt}.zip"] = zip_bytes(
+            {f"data_intg_flow/{n}.json": dump(wrap(d)) for n, d in flows.items()})
+    texts = {k: (json.dumps(v, ensure_ascii=False, indent=2) + "\n").encode("utf-8") for k, v in out.items()}
+    texts.update(binaries)
+    return texts
 
 
 def main(argv):
     files = build_all()
     stale = []
-    for rel, text in files.items():
+    for rel, data in files.items():
         path = os.path.join(ROOT, rel)
         if "--check" in argv:
-            cur = open(path, encoding="utf-8").read() if os.path.exists(path) else None
-            if cur != text:
+            cur = open(path, "rb").read() if os.path.exists(path) else None
+            if cur != data:
                 stale.append(rel)
             continue
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as f:
-            f.write(text)
+        with open(path, "wb") as f:
+            f.write(data)
         print(rel)
     if stale:
         print("최신이 아닌 파일:", *stale, sep="\n  ")

@@ -19,7 +19,7 @@
               "label": "SRC_ORACLE",
               "x_pos": 60,
               "y_pos": 160,
-              "description": "원천 테이블 1개를 SELECT. 컬럼은 RCP 로 런타임에 전파"
+              "description": "원천 테이블 1개를 SELECT. 컬럼은 RCP 로 런타임에 전파\n■ 입력할 값\n- 커넥션: CONN_ORA_SALES\n- read_mode: select\n- select_statement: SELECT * FROM #SRC_SCHEMA#.#SRC_TABLE# WHERE #WHERE_COND#\n- array_size: 5000\n- prefetch_row_count: 5000\n- runtime_column_propagation: true"
             }
           },
           "outputs": [
@@ -32,19 +32,7 @@
               },
               "schema_ref": "05bad44c-5d7d-52ad-8782-bec56a1a68eb"
             }
-          ],
-          "connection": {
-            "ref": "CONN_ORA_SALES",
-            "properties": {
-              "read_mode": "select",
-              "select_statement": "SELECT * FROM #SRC_SCHEMA#.#SRC_TABLE# WHERE #WHERE_COND#",
-              "array_size": 5000,
-              "prefetch_row_count": 5000
-            }
-          },
-          "parameters": {
-            "runtime_column_propagation": true
-          }
+          ]
         },
         {
           "id": "f398f7e3-4907-5f78-9f92-28e695940b7d",
@@ -55,7 +43,7 @@
               "label": "XFM_ADD_AUDIT",
               "x_pos": 320,
               "y_pos": 160,
-              "description": "원천 컬럼은 그대로 통과(RCP), 감사 컬럼 3개만 추가"
+              "description": "원천 컬럼은 그대로 통과(RCP), 감사 컬럼 3개만 추가\n■ 입력할 값\n- runtime_column_propagation: true\n- [Lnk_Tgt] _load_dt = StringToDate('#LOAD_DT#', \"%yyyy-%mm-%dd\")\n- [Lnk_Tgt] _load_ts = CurrentTimestamp()\n- [Lnk_Tgt] _src_system = '#SRC_SYSTEM#'"
             }
           },
           "inputs": [
@@ -88,9 +76,6 @@
               "schema_ref": "f86a69b9-4e68-51b5-98d5-4037833c61e6"
             }
           ],
-          "parameters": {
-            "runtime_column_propagation": true
-          },
           "runtime_ref": "pxOsh"
         },
         {
@@ -102,7 +87,7 @@
               "label": "TGT_ICEBERG_RAW",
               "x_pos": 580,
               "y_pos": 160,
-              "description": "Iceberg 테이블은 파이프라인 prepare 단계에서 DDL 로 미리 생성됨 → 여기서는 append 만"
+              "description": "Iceberg 테이블은 파이프라인 prepare 단계에서 DDL 로 미리 생성됨 → 여기서는 append 만\n■ 입력할 값\n- 커넥션: CONN_WXD_PRESTO\n- catalog_name: #PS_ICEBERG.CATALOG#\n- schema_name: #TGT_SCHEMA#\n- table_name: #TGT_TABLE#\n- write_mode: insert\n- table_action: append\n- batch_size: 10000\n- runtime_column_propagation: true"
             }
           },
           "inputs": [
@@ -123,21 +108,7 @@
               },
               "schema_ref": "f86a69b9-4e68-51b5-98d5-4037833c61e6"
             }
-          ],
-          "connection": {
-            "ref": "CONN_WXD_PRESTO",
-            "properties": {
-              "catalog_name": "#PS_ICEBERG.CATALOG#",
-              "schema_name": "#TGT_SCHEMA#",
-              "table_name": "#TGT_TABLE#",
-              "write_mode": "insert",
-              "table_action": "append",
-              "batch_size": 10000
-            }
-          },
-          "parameters": {
-            "runtime_column_propagation": true
-          }
+          ]
         }
       ],
       "parameters": {
@@ -270,16 +241,10 @@
       "name": "pxOsh"
     }
   ],
-  "external_paramsets": [
-    {
-      "name": "PS_ICEBERG",
-      "ref": "<PS_ICEBERG 자산 ID>"
-    }
-  ],
   "app_data": {
     "ui_data": {
       "name": "DS_RAW_ORA_GENERIC",
-      "description": "원천 DBMS 테이블 1개 → Iceberg raw (파라미터 기반 범용 플로우)"
+      "description": "원천 DBMS 테이블 1개 → Iceberg raw (파라미터 기반 범용 플로우) | 연결할 파라미터 셋: PS_ICEBERG"
     }
   }
 }

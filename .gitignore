@@ -1,6 +1,8 @@
 # export 원본 ZIP/ISX 는 풀어서 JSON 만 커밋 (ZIP 안에 커넥션 정보가 섞일 수 있음)
 *.zip
 *.isx
+# 단, 생성기가 만든 import 용 ZIP 은 커밋
+!dist/*.zip
 
 # 비밀값/환경 파일
 .env

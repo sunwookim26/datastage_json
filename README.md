@@ -1,7 +1,8 @@
 # datastage_json
 
 IBM DataStage(NextGen) 플로우와 Orchestration Pipeline 의 **JSON 정의 + 운영 스크립트 + 제어 테이블**을 관리하는 저장소입니다.
-화면에서 노드를 하나씩 놓지 않고, **적재 대상은 제어 테이블로, 처리 로직은 파라미터로 재사용하는 범용 플로우로** 관리하는 구조의 샘플을 담고 있습니다.
+**목표: ZIP 을 받아 DataStage 에 import 하면 노드와 연결선이 배치된 상태로 깔리고, 세부 값만 화면에서 입력한다.**
+적재 대상은 제어 테이블로, 처리 로직은 파라미터로 재사용하는 범용 플로우로 관리하는 구조의 샘플입니다.
 
 > ⚠️ **public 저장소입니다.** 접속 정보(호스트, 계정, 비밀번호, API key), 고객사명, 실제 데이터는 올리지 마세요.
 > export 는 `--no-secrets` 로 하고, 커밋 전에 `python tools/check_json.py` 를 실행하세요.
@@ -10,7 +11,7 @@ IBM DataStage(NextGen) 플로우와 Orchestration Pipeline 의 **JSON 정의 + �
 
 ## 목차
 
-1. [먼저 읽기: 샘플의 검증 범위](#1-먼저-읽기-샘플의-검증-범위)
+1. [사용 방법: import 하고 값 입력하기](#1-사용-방법-import-하고-값-입력하기)
 2. [폴더 구조](#2-폴더-구조)
 3. [전체 구조와 관리 원칙](#3-전체-구조와-관리-원칙)
 4. [샘플 ① RAW - DBMS 테이블 루프](#4-샘플--raw---dbms-테이블-루프)
@@ -20,32 +21,70 @@ IBM DataStage(NextGen) 플로우와 Orchestration Pipeline 의 **JSON 정의 + �
 8. [제어 테이블과 테이블 추가 절차](#8-제어-테이블과-테이블-추가-절차)
 9. [파라미터 셋](#9-파라미터-셋)
 10. [운영: 재처리·실패 확인·제외](#10-운영-재처리실패-확인제외)
-11. [실제 환경에 올리는 방법](#11-실제-환경에-올리는-방법)
-12. [도구와 테스트](#12-도구와-테스트)
+11. [import 가 안 될 때](#11-import-가-안-될-때)
+12. [도구](#12-도구)
 13. [이름 규칙 / 커밋 체크리스트](#13-이름-규칙--커밋-체크리스트)
 
 ---
 
-## 1. 먼저 읽기: 샘플의 검증 범위
+## 1. 사용 방법: import 하고 값 입력하기
 
-샘플 JSON 은 **설계를 그대로 담은 청사진**입니다. 구조(노드·링크·스키마·파라미터·배치 좌표)는 검증했지만,
-DataStage 전용 식별자 일부는 실제 export 파일을 봐야 확정할 수 있습니다.
+### ① 형식 확인 (처음 한 번, 1분)
 
-| 구분 | 상태 | 근거 |
-|---|---|---|
-| JSON 뼈대 (`pipeline-flow v3`) | ✅ 검증 | IBM/Elyra 공개 스키마로 검사 (`tools/validate_flow.py`) |
-| 노드·포트·링크·스키마 참조 무결성 | ✅ 검증 | 검증기 + 일부러 망가뜨린 JSON 을 잡아내는지 테스트 |
-| `#파라미터#`, `#PS.파라미터#` 문법 | ✅ 문서 확인 | watsonx.data integration SDK 문서의 표기 |
-| Bash 노드 스크립트 (`scripts/dsops.py`) | ✅ 실행 검증 | 가짜 Presto/Vault/Object Storage 서버로 HTTP 호출까지 테스트, AWS SigV4 공개 예제와 서명 일치 |
-| 파이프라인 노드 `run-bash-script` | ✅ 문서 확인 | SDK 문서의 component_id |
-| `split()`, `vars.<이름>` | ✅ 문서 확인 | Expression Builder / SDK 문서 |
-| 커넥터·스테이지 `op` 값, 커넥터 속성 키 | ⚠️ 확인 필요 | export 파일과 비교 (`tools/build_samples.py` 상단 한 곳만 고치면 됨) |
-| 파이프라인 노드 op(루프 등), `tasks.<노드>.results...`, 파라미터 셋 참조식 | ⚠️ 확인 필요 | 위와 동일 |
-| Bash 노드 런타임의 `python3` | ⚠️ 확인 필요 | 없으면 [11장](#11-실제-환경에-올리는-방법) 대안 참고 |
+DataStage 가 받아들이는 ZIP 형식을 아직 실제 환경에서 확인하지 못해서 **두 가지 형식(A, B)** 을 준비했습니다.
+먼저 노드 2개짜리 확인용 ZIP 으로 어느 형식이 되는지 봅니다.
 
-**그래서 권장 흐름은**: 화면에서 대표 플로우를 1개 만들어 export → 다른 부분만 `build_samples.py` 상단에서 고침 → 다시 생성 → import 입니다 ([11장](#11-실제-환경에-올리는-방법)).
+1. 저장소를 ZIP 으로 내려받아 압축을 풉니다.
+2. 프로젝트 → 새 DataStage 플로우 → **ZIP 파일에서 가져오기(import)** 로 `dist/PROBE_A.zip` 을 올립니다.
+3. `DS_PROBE_IMPORT` 플로우가 **Row_Generator_1 → Peek_1** 로 연결되어 열리면 형식 A 가 맞습니다.
+4. 안 되면 `dist/PROBE_B.zip` 으로 다시 시도합니다.
+5. 확인이 끝나면 `DS_PROBE_IMPORT` 는 지웁니다.
 
----
+> 둘 다 안 되면 화면에 나온 **오류 메시지 문구만** 알려 주세요. 형식을 맞춰서 다시 만들어 드립니다 (파일 반출 필요 없음).
+
+### ② 실제 플로우 import
+
+확인된 형식의 `dist/DATASTAGE_FLOWS_A.zip` (또는 `_B`) 를 import 하면 아래 3개가 노드·링크·배치·컬럼이 깔린 상태로 생성됩니다.
+
+| 플로우 | 노드 |
+|---|---|
+| `DS_RAW_ORA_GENERIC` | SRC_ORACLE → XFM_ADD_AUDIT → TGT_ICEBERG_RAW |
+| `DS_RAW_VEEVA_GENERIC` | SRC_COS_CSV → XFM_ADD_AUDIT → TGT_ICEBERG_RAW |
+| `DS_BRZ_SALES_ORDER` | SRC_RAW_ORDER, SRC_RAW_CUSTOMER → JOIN_ORDER_CUST → XFM_STANDARDIZE → TGT_BRONZE_SALES_ORDER / PEEK_REJECT |
+
+### ③ 값 입력 (화면에서 수기)
+
+import 가 실패하지 않도록 **커넥션, 커넥터 속성, 조인 키, 파생식 같은 세부 값은 JSON 에서 뺐습니다.**
+대신 각 노드의 **설명(description)** 에 `■ 입력할 값` 으로 적어 두었으니, 노드를 열어 보고 그대로 입력하면 됩니다.
+
+```
+SRC_RAW_ORDER 설명 예)
+당일 적재분 주문
+■ 입력할 값
+- 커넥션: CONN_WXD_PRESTO
+- read_mode: select
+- select_statement: SELECT order_id, ... FROM #PS_ICEBERG.CATALOG#.#PS_ICEBERG.RAW_SCHEMA#.ora_sales__tb_order WHERE _load_dt = DATE '#LOAD_DT#'
+```
+
+| 노드 | 입력할 것 |
+|---|---|
+| 소스/타겟 커넥터 | 커넥션 선택, SELECT 문 또는 카탈로그·스키마·테이블, 쓰기 모드 |
+| Join | 조인 유형(left outer), 키 `cust_id`, 링크 순서(Left/Right), 파티셔닝 |
+| Transformer | 출력 컬럼 파생식, 제약 조건(reject 링크) — 컬럼 목록은 이미 들어 있음 |
+| 플로우 전체 | 로컬 파라미터 값 확인, 파라미터 셋(`PS_ICEBERG` 등) 연결 |
+
+### ④ 오케스트레이션 파이프라인 (화면에서 구성)
+
+파이프라인은 DataStage 플로우 ZIP 과 import 방식이 달라서 **화면에서 직접 구성**합니다.
+`orchestration/*.json` 과 아래 4·5·7장의 그림이 설계도이고, Bash 노드에 넣을 스크립트는 **노드별 파일로 뽑아 두었습니다.**
+
+```
+scripts/bash_nodes/PL_DAILY_RAW_ORA_SALES__PREPARE_TARGET.sh
+  # 맨 위 주석: 노드 설명, 오류 처리 방식, 설정할 환경 변수 목록
+  # 그 아래: Bash 노드에 그대로 붙여 넣을 스크립트
+```
+
+> Bash 노드 스크립트는 `python3` 를 씁니다. 먼저 Bash 노드에서 `python3 --version` 을 확인하세요 ([11장](#11-import-가-안-될-때)).
 
 ## 2. 폴더 구조
 
@@ -69,15 +108,16 @@ datastage_json/
 │   └── ctl_ingest_log.sql               실행 결과 로그
 ├── ddl/
 │   └── bronze/sales_order.sql           bronze 타겟 DDL
+├── dist/                            # ★ DataStage 에 import 할 ZIP
+│   ├── PROBE_A.zip / PROBE_B.zip        형식 확인용 (노드 2개)
+│   └── DATASTAGE_FLOWS_A.zip / _B.zip   샘플 플로우 3개
 ├── scripts/
-│   └── dsops.py                     # Bash 노드에서 실행하는 운영 스크립트 (표준 라이브러리만)
-├── templates/                       # 실제 환경에서 export 한 대표 플로우/파이프라인 (비교 기준)
-├── tools/
-│   ├── build_samples.py             # 샘플 JSON 생성기 (환경별 식별자는 상단 한 곳에)
-│   ├── validate_flow.py             # 스키마 + 참조 무결성 + bash 문법 검사
-│   ├── check_json.py                # 문법 + 비밀값 포함 여부 검사
-│   └── schemas/                     # pipeline-flow v3 공식 스키마 (Apache-2.0)
-└── tests/                           # python -m unittest discover -s tests
+│   ├── dsops.py                     # Bash 노드에서 실행하는 운영 스크립트 (표준 라이브러리만)
+│   └── bash_nodes/                  # ★ 파이프라인 Bash 노드별 붙여 넣기용 스크립트
+├── templates/
+└── tools/
+    ├── build_samples.py             # JSON·ZIP·Bash 노드 파일 생성기 (식별자는 상단 한 곳에)
+    └── check_json.py                # 문법 + 비밀값 포함 여부 검사
 ```
 
 ---
@@ -287,7 +327,7 @@ Transformer 파생식 (출력 컬럼 `app_data.derivation`)
 | `cust_match_yn` | `If IsNull(Lnk_Join.cust_exists) Then 'N' Else 'Y'` |
 | `_src_load_dt` | `StringToDate('#LOAD_DT#', "%yyyy-%mm-%dd")` |
 
-bronze 출력 컬럼 순서·이름은 `ddl/bronze/sales_order.sql` 과 일치하는지 테스트로 확인합니다.
+bronze 출력 컬럼 순서·이름은 `ddl/bronze/sales_order.sql` 과 같게 맞춰 두었습니다 (DDL 을 바꾸면 플로우 출력 컬럼도 같이 수정).
 
 ---
 
@@ -366,53 +406,34 @@ DataStage 플로우는 `#PS_ICEBERG.CATALOG#`, 파이프라인 Bash 노드는 �
 
 ---
 
-## 11. 실제 환경에 올리는 방법
+## 11. import 가 안 될 때
 
-### 11-1. 식별자 맞추기 (처음 한 번)
+| 증상 | 조치 |
+|---|---|
+| PROBE A, B 둘 다 import 실패 | 오류 메시지 문구를 알려 주면 형식을 맞춰 다시 생성 |
+| PROBE 는 되는데 실제 플로우가 실패 | 커넥터/스테이지 종류 식별자(`op`) 문제일 가능성. 오류 문구 또는 화면에서 만든 노드의 종류 이름을 알려 주면 수정 |
+| import 는 됐는데 노드 종류가 "알 수 없음"으로 보임 | 해당 노드만 지우고 팔레트에서 같은 종류를 끌어다 같은 자리에 놓은 뒤 링크 연결 |
+| Bash 노드에 `python3` 가 없음 | 프로젝트의 Python 스크립트 Job 으로 `dsops.py` 를 실행하고 파이프라인에서 그 Job 을 호출, 또는 `curl` 기반 셸 스크립트로 옮기기 |
 
-1. 화면에서 대표 플로우를 1개 만든다: **Oracle 커넥터 → Transformer → watsonx.data Presto 커넥터**, 로컬 파라미터 1개, 파라미터 셋 1개 연결.
-2. 비슷하게 대표 파이프라인을 1개 만든다: **Bash → 사용자 변수 → 루프(목록) → 안에 DataStage Job + Bash**.
-3. `--no-secrets` 로 export 해서 `templates/` 에 둔다.
-4. 샘플과 비교해서 다른 부분을 `tools/build_samples.py` 상단 **"환경별 확인 구역"** 에서 고친다.
-   - `DS_OP` (커넥터/스테이지 op), 커넥터 속성 키 이름 (`select_statement`, `write_mode`, ...)
-   - `PIPE_OP` (루프·Job 노드 op), `P_OUT` / `P_STATUS` / `P_PS` (파이프라인 식 문법)
-   - `DS_JOB_NAME`, `CONN` (커넥션 자산 이름)
-5. `python tools/build_samples.py && python tools/validate_flow.py` 로 다시 생성·검사.
-6. ZIP 으로 묶어 화면 import 또는 `cpdctl dsjob` 으로 올린다.
+현장에서 직접 고칠 수도 있습니다: `tools/build_samples.py` 맨 위 **"환경별 확인 구역"** 의 값(`DS_OP` 등)을 바꾸고
+`python tools/build_samples.py` 를 실행하면 JSON·ZIP·Bash 노드 파일이 모두 다시 만들어집니다.
 
-### 11-2. Bash 노드에 python3 가 없다면
+그 밖에 확인할 것
 
-`dsops.py` 는 표준 라이브러리만 쓰지만 `python3` 실행 파일은 필요합니다. 먼저 Bash 노드에서 `python3 --version` 을 확인하세요. 없으면:
-
-- 프로젝트의 **Python 스크립트 Job**(또는 노트북 Job)으로 `dsops.py` 를 실행하고, 파이프라인에서는 그 Job 을 호출
-- 또는 같은 로직을 `curl` 기반 셸 스크립트로 옮기기 (Presto REST·Vault API 모두 HTTP 라 가능)
-
-### 11-3. 그 외 확인할 것
-
-- Bash 노드에서 Presto·Vault·Object Storage 로 **네트워크가 열려 있는지**
-- 사설 인증서면 CA 등록 (테스트 목적으로만 `DSOPS_INSECURE_SSL=1`)
+- Bash 노드에서 Presto·Vault·Object Storage 로 **네트워크가 열려 있는지**, 사설 인증서면 CA 등록
 - Presto C++ 엔진은 일부 `TIME`/`TIMESTAMP` 쓰기에 제약이 있다는 문서가 있으므로 엔진 종류 확인
 - RCP 로 넘어온 원천 컬럼 이름(대문자)과 Iceberg 컬럼(소문자) 매핑을 첫 적재에서 확인
 
 ---
 
-## 12. 도구와 테스트
+## 12. 도구
 
 ```bash
-python tools/build_samples.py            # 샘플 JSON 다시 생성 (scripts/dsops.py 수정 후에도 실행)
-python tools/build_samples.py --check    # 커밋된 JSON 이 최신인지
-python tools/validate_flow.py            # 공식 스키마 + 참조 무결성 + bash 문법
-python tools/check_json.py               # JSON 문법 + 비밀값 검사
-python -m unittest discover -s tests -v  # 전체 테스트 (공식 스키마 검사는 pip install jsonschema 필요)
+python tools/build_samples.py            # JSON·ZIP·Bash 노드 파일 다시 생성 (dsops.py 를 고친 뒤에도 실행)
+python tools/check_json.py               # JSON 문법 + 비밀값 검사 (커밋 전)
 ```
 
-테스트가 확인하는 것
-
-- 가짜 Presto 서버: `nextUri` 를 따라가는 조회, 제어 테이블 → 루프 항목, DDL → 파티션 삭제 → 증분 기준 **순서**
-- 가짜 Vault 서버: 인증, 429 재시도, `next_page` 페이지 반복, CSV 따옴표/NULL 처리
-- 가짜 Object Storage: SigV4 서명 업로드 (AWS 공개 예제 2개와 서명 일치)
-- 파이프라인 JSON 안에 들어간 Bash 스크립트를 **그대로 꺼내 실행**
-- 검증기가 깨진 링크·미선언 파라미터·없는 노드 참조·스키마 위반·bash 문법 오류를 실제로 잡는지
+`scripts/dsops.py` 는 저장소에 올리기 전에 가짜 Presto·Vault·Object Storage 서버로 호출 흐름(페이지 반복, 재시도, 서명 업로드)을 검증했습니다.
 
 ---
 
@@ -431,11 +452,8 @@ python -m unittest discover -s tests -v  # 전체 테스트 (공식 스키마 �
 
 커밋 전
 
-- [ ] `python tools/build_samples.py --check` (생성기를 쓰는 경우)
-- [ ] `python tools/validate_flow.py`
+- [ ] `python tools/build_samples.py` 로 다시 생성 (생성기 쓰는 경우)
 - [ ] `python tools/check_json.py`
 - [ ] 접속 정보·비밀번호·API key 없음, 고객사명·실제 서버명 없음
 
 ---
-
-`tools/schemas/` 의 스키마 파일은 [elyra-ai/pipeline-schemas](https://github.com/elyra-ai/pipeline-schemas) (Apache License 2.0) 에서 가져왔습니다.
