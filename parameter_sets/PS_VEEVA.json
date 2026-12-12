@@ -1,0 +1,39 @@
+{
+  "parameter_set": {
+    "name": "PS_VEEVA",
+    "description": "Veeva Vault API 접속",
+    "parameters": [
+      {
+        "name": "VAULT_DNS",
+        "type": "string",
+        "value": "<company>.veevavault.com",
+        "description": "Vault 도메인"
+      },
+      {
+        "name": "API_VERSION",
+        "type": "string",
+        "value": "v25.3",
+        "description": "Vault API 버전"
+      },
+      {
+        "name": "USER",
+        "type": "string",
+        "value": "",
+        "description": "통합 전용 계정"
+      },
+      {
+        "name": "PASSWORD",
+        "type": "encrypted",
+        "value": "",
+        "description": "화면에서 입력"
+      },
+      {
+        "name": "CLIENT_ID",
+        "type": "string",
+        "value": "datastage-raw-ingest",
+        "description": "X-VaultAPI-ClientID (호출 추적용)"
+      }
+    ],
+    "value_sets": []
+  }
+}

@@ -18,8 +18,11 @@ SKIP_DIRS = {".git", "node_modules", "__pycache__"}
 
 SECRET_KEY = re.compile(r"(password|passwd|pwd|secret|api[_-]?key|apikey|token|private[_-]?key|access[_-]?key)",
                         re.IGNORECASE)
-# 값이 비었거나 파라미터 참조면 괜찮음  예) "#PS_ORA.password#", "{{ ... }}", "$PARAM"
-SAFE_VALUE = re.compile(r"^\s*$|^#.*#$|^\{\{.*\}\}$|^\$\{?[\w.]+\}?$|^\*+$|^<.*>$")
+# 값이 비었거나 파라미터 참조면 괜찮음
+#   DataStage "#PS_ORA.PASSWORD#", 파이프라인 식 "param_sets.PS_X.PASSWORD" / "params.X" / "vars.X",
+#   "{{ ... }}", "$PARAM", 마스킹 "****", 자리표시 "<...>"
+SAFE_VALUE = re.compile(r"^\s*$|^#.*#$|^\{\{.*\}\}$|^\$\{?[\w.]+\}?$|^\*+$|^<.*>$"
+                        r"|^(param_sets|params|vars)\.[\w.]+$")
 
 
 def iter_json_files(base):
@@ -47,7 +50,8 @@ def find_secrets(obj, path="$"):
 def asset_name(obj):
     if not isinstance(obj, dict):
         return None
-    for keys in (("metadata", "name"), ("name",), ("entity", "name")):
+    for keys in (("metadata", "name"), ("name",), ("entity", "name"), ("app_data", "ui_data", "name"),
+                 ("parameter_set", "name")):
         cur = obj
         for k in keys:
             cur = cur.get(k) if isinstance(cur, dict) else None

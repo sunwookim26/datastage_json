@@ -1,0 +1,52 @@
+{
+  "parameter_set": {
+    "name": "PS_ICEBERG",
+    "description": "Iceberg 카탈로그/스키마 이름",
+    "parameters": [
+      {
+        "name": "CATALOG",
+        "type": "string",
+        "value": "iceberg_data",
+        "description": "watsonx.data Iceberg 카탈로그"
+      },
+      {
+        "name": "RAW_SCHEMA",
+        "type": "string",
+        "value": "raw",
+        "description": "raw 스키마"
+      },
+      {
+        "name": "BRZ_SCHEMA",
+        "type": "string",
+        "value": "bronze",
+        "description": "bronze 스키마"
+      },
+      {
+        "name": "SLV_SCHEMA",
+        "type": "string",
+        "value": "silver",
+        "description": "silver 스키마"
+      },
+      {
+        "name": "META_SCHEMA",
+        "type": "string",
+        "value": "meta",
+        "description": "제어/로그 테이블 스키마"
+      }
+    ],
+    "value_sets": [
+      {
+        "name": "DEV",
+        "values": {
+          "CATALOG": "iceberg_dev"
+        }
+      },
+      {
+        "name": "PRD",
+        "values": {
+          "CATALOG": "iceberg_data"
+        }
+      }
+    ]
+  }
+}

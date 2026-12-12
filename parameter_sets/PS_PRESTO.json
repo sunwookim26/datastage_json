@@ -1,0 +1,27 @@
+{
+  "parameter_set": {
+    "name": "PS_PRESTO",
+    "description": "Bash 노드에서 Presto REST 호출용 (DDL/제어 테이블)",
+    "parameters": [
+      {
+        "name": "URL",
+        "type": "string",
+        "value": "https://<presto-host>:<port>",
+        "description": "watsonx.data Presto 엔드포인트"
+      },
+      {
+        "name": "USER",
+        "type": "string",
+        "value": "",
+        "description": "SaaS: ibmlhapikey_<사용자> / CPD: 사용자명"
+      },
+      {
+        "name": "PASSWORD",
+        "type": "encrypted",
+        "value": "",
+        "description": "API key 또는 비밀번호 (화면에서 입력)"
+      }
+    ],
+    "value_sets": []
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "parameter_set": {
+    "name": "PS_COS",
+    "description": "Veeva 추출 CSV 를 둘 Object Storage (HMAC 키)",
+    "parameters": [
+      {
+        "name": "ENDPOINT",
+        "type": "string",
+        "value": "https://s3.<region>.cloud-object-storage.appdomain.cloud",
+        "description": "S3 호환 엔드포인트"
+      },
+      {
+        "name": "REGION",
+        "type": "string",
+        "value": "<region>",
+        "description": "서명용 리전"
+      },
+      {
+        "name": "BUCKET",
+        "type": "string",
+        "value": "<landing-bucket>",
+        "description": "버킷"
+      },
+      {
+        "name": "LANDING_PREFIX",
+        "type": "string",
+        "value": "landing",
+        "description": "객체 키 접두어"
+      },
+      {
+        "name": "ACCESS_KEY_ID",
+        "type": "encrypted",
+        "value": "",
+        "description": "HMAC access key"
+      },
+      {
+        "name": "SECRET_ACCESS_KEY",
+        "type": "encrypted",
+        "value": "",
+        "description": "HMAC secret key"
+      }
+    ],
+    "value_sets": []
+  }
+}
