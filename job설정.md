@@ -20,7 +20,8 @@
 | 1 | [메타 테이블 만들기](#1-메타-테이블-만들기) | ✅ 테이블 6개 등록 |
 | 2 | [파이프라인 매개변수](#2-파이프라인-매개변수) | 진행 중 (`base_dt`, `btch_id` 확인) |
 | 3 | [① Run Bash script](#3--run-bash-script) | ✅ 메타 조회 성공, 테이블 6개 출력 |
-| 4 | [② Loop in sequence](#4--loop-in-sequence) | ⬜ |
+| 4 | [② Loop in sequence](#4--loop-in-sequence) | ✅ `target_list` 연결 |
+| 4-1 | [Loop 안의 쪼개기 노드](#4-1-loop-안에-쪼개기-노드-추가) | ⬜ 지금 여기 |
 | 5 | [ETL Flow 맞추기](#5-etl-flow-맞추기) | ⬜ |
 | 6 | [③ Run DataStage job](#6--run-datastage-job) | ⬜ |
 | 7 | [실행과 확인](#7-실행과-확인) | ⬜ |
@@ -156,6 +157,37 @@ echo "대상: $LIST"
 | 반복 방식 | **목록 입력(List input)** |
 | 목록 값 | **다른 노드에서 선택** → `Run Bash script` → `target_list` |
 
+## 4-1. Loop 안에 쪼개기 노드 추가
+
+Loop의 출력에 **카운터와 항목만** 보이고 `tgt_tbl` 같은 이름이 따로 나오지 않아서, 항목 한 줄을 세 값으로 나누는 Bash 노드를 하나 더 둡니다.
+
+```
+Loop 안쪽: [Run Bash script: 쪼개기] ──▶ [Run DataStage job]
+```
+
+**입력 → 환경 변수**
+
+| 이름 | 값 |
+|---|---|
+| `ITEM` | **다른 노드에서 선택** → Loop 노드 → **항목(item)** |
+
+**입력 → 스크립트 코드** (고칠 곳 없음)
+
+```bash
+echo "ITEM=$ITEM"
+pick() { printf '%s' "$ITEM" | jq -j "(fromjson? // .) | .$1"; }
+pick tgt_schema > "$tgt_schema_PATH"
+pick tgt_tbl    > "$tgt_tbl_PATH"
+pick where_cond > "$where_cond_PATH"
+echo "schema=$(cat "$tgt_schema_PATH") table=$(cat "$tgt_tbl_PATH") where=$(cat "$where_cond_PATH")"
+```
+
+**출력 → 출력 변수** (모두 String)
+
+`tgt_schema`, `tgt_tbl`, `where_cond`
+
+로그에 `schema=... table=... where=...`가 테이블마다 나오면 성공입니다.
+
 ## 5. ETL Flow 맞추기
 
 ETL Flow의 로컬 매개변수는 아래 6개입니다. `src_tbl`, `src_cols`는 쓰지 않습니다. 모두 String입니다.
@@ -187,14 +219,14 @@ Loop **안쪽**에 있어야 합니다. ETL의 Job을 고르고 매개변수 값
 
 | ETL 파라미터 | 가져올 곳 |
 |---|---|
-| `tgt_schema` | Loop의 현재 항목 |
-| `tgt_tbl` | Loop의 현재 항목 |
-| `where_cond` | Loop의 현재 항목 |
+| `tgt_schema` | 다른 노드에서 선택 → **쪼개기 노드** → `tgt_schema` |
+| `tgt_tbl` | 다른 노드에서 선택 → **쪼개기 노드** → `tgt_tbl` |
+| `where_cond` | 다른 노드에서 선택 → **쪼개기 노드** → `where_cond` |
 | `base_dt` | 파이프라인 매개변수 |
 | `btch_id` | 파이프라인 매개변수 |
 | `src_sys_cd` | ETL 기본값 (`LIMS2`) |
 
-Loop 항목은 입력 방식을 **다른 노드에서 선택**으로 바꾸고 Loop 노드를 고릅니다. 6개가 안 보이면 ETL Flow를 저장, 컴파일한 뒤 다시 엽니다.
+6개가 안 보이면 ETL Flow를 저장, 컴파일한 뒤 다시 엽니다.
 
 ## 7. 실행과 확인
 
