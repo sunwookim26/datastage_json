@@ -1,6 +1,6 @@
 # job 설정: 파이프라인 노드
 
-> ⭐ **지금 할 것: [4-1. Loop 안에 쪼개기 노드 추가](#4-1-loop-안에-쪼개기-노드-추가)** (복사할 코드 있음) → [6. Run DataStage job 연결](#6--run-datastage-job)
+> ⭐ **지금 할 것: [8. 숫자 오류 고치기](#8-숫자-오류-고치기-컬럼-순서-맞추기)** (맨 아래)
 
 ```
 [① Run Bash script] ──▶ [② Loop in sequence]
@@ -23,10 +23,11 @@
 | 2 | [파이프라인 매개변수](#2-파이프라인-매개변수) | 진행 중 (`base_dt`, `btch_id` 확인) |
 | 3 | [① Run Bash script](#3--run-bash-script) | ✅ 메타 조회 성공, 테이블 6개 출력 |
 | 4 | [② Loop in sequence](#4--loop-in-sequence) | ✅ `target_list` 연결 |
-| 4-1 | [Loop 안의 쪼개기 노드](#4-1-loop-안에-쪼개기-노드-추가) | ⬜ 지금 여기 |
+| 4-1 | [Loop 안의 쪼개기 노드](#4-1-loop-안에-쪼개기-노드-추가) | ✅ |
 | 5 | [ETL Flow 맞추기](#5-etl-flow-맞추기) | ⬜ |
-| 6 | [③ Run DataStage job](#6--run-datastage-job) | ⬜ |
-| 7 | [실행과 확인](#7-실행과-확인) | ⬜ |
+| 6 | [③ Run DataStage job](#6--run-datastage-job) | ✅ 파라미터 전달 확인 |
+| 7 | [실행과 확인](#7-실행과-확인) | 적재 단계에서 숫자 오류 |
+| 8 | [숫자 오류 고치기](#8-숫자-오류-고치기-컬럼-순서-맞추기) | ⬜ 지금 여기 |
 
 ---
 
@@ -200,6 +201,8 @@ ETL Flow의 로컬 매개변수는 아래 6개입니다. `src_tbl`, `src_cols`�
 
 **Microsoft SQL Server → 선택 명령문**
 
+> `SELECT *`로는 적재에서 숫자 오류가 났습니다. 실제 SQL은 [8번](#8-숫자-오류-고치기-컬럼-순서-맞추기)을 씁니다.
+
 ```sql
 SELECT TOP 500 *
 FROM dbo.#tgt_tbl#
@@ -252,3 +255,72 @@ SELECT * FROM iceberg.lims_test_schema.실제테이블명소문자 LIMIT 10;
 이전 SQL이 비어 있으면 **같은 `base_dt`로 다시 실행할 때 중복**으로 쌓입니다.
 
 1개가 되면 메타에 테이블을 추가하고 다시 실행합니다. ETL이 테이블 수만큼 실행되면 완성입니다. 추가할 테이블의 DDL은 먼저 실행해 둡니다.
+
+---
+
+## 8. 숫자 오류 고치기: 컬럼 순서 맞추기
+
+**증상**
+
+- `NumberFormatException: For input string: "DEMO_01"`
+- `Character N is neither a decimal digit number ...`
+
+**원인(추정):** Ingest가 컬럼을 이름이 아니라 **순서대로** 넣어서, 글자가 옆의 숫자 컬럼으로 들어갑니다. 보내는 컬럼 순서를 Iceberg 테이블과 똑같이 맞춥니다.
+
+고칠 곳은 **ETL Flow의 노드 2개**입니다. 파이프라인은 고치지 않습니다.
+
+### 8-1. DBeaver(Presto)에서 컬럼 목록 뽑기
+
+`테이블명`만 바꿔서 실행하고, 나온 결과 한 줄을 복사합니다.
+
+```sql
+SELECT array_join(array_agg('[' || column_name || '] AS ' || column_name ORDER BY ordinal_position), ', ') AS src_cols
+FROM iceberg.information_schema.columns
+WHERE table_schema = 'lims_test_schema'
+  AND table_name = '테이블명'
+  AND column_name NOT IN ('btch_id', 'base_dt', 'ld_dtm', 'src_sys_cd')
+```
+
+### 8-2. Microsoft SQL Server 노드 → 선택 명령문
+
+전부 지우고 아래를 넣은 뒤, `여기에_붙여넣기` 자리에 8-1의 결과를 넣습니다. 뒤의 쉼표는 남깁니다.
+
+```sql
+SELECT TOP 500
+       여기에_붙여넣기,
+       '#btch_id#' AS btch_id,
+       CAST('#base_dt#' AS date) AS base_dt,
+       CAST(SYSDATETIME() AS datetime2(6)) AS ld_dtm,
+       '#src_sys_cd#' AS src_sys_cd
+FROM dbo.#tgt_tbl#
+WHERE #where_cond#
+```
+
+- 컬럼이 소문자여도 됩니다. 이 DB는 대소문자를 구분하지 않습니다.
+- 끝에 세미콜론을 넣지 않습니다.
+
+### 8-3. Transformer 노드 → 출력
+
+`btch_id`, `base_dt`, `ld_dtm`, `src_sys_cd` 4개를 **삭제**하고 RCP만 켜 둡니다. 이제 SQL에서 만들기 때문입니다.
+
+컬럼이 없다는 컴파일 오류가 나면 Transformer를 지우고 SQL Server와 watsonx.data를 바로 잇습니다.
+
+### 8-4. 저장 → 컴파일 → 파이프라인 실행
+
+컴파일하지 않으면 예전 SQL로 실행됩니다. 컬럼 목록이 한 테이블 전용이므로 **메타에서 그 테이블 1개만 `use_yn = 'Y'`** 여야 합니다.
+
+### 8-5. 결과 보기
+
+| 결과 | 뜻 |
+|---|---|
+| 성공 | 순서 문제가 맞음. 아래 조회로 값 확인 |
+| 또 숫자 오류 | DDL 타입이 실제와 다름. 글자 컬럼이 숫자로 만들어졌는지 확인 |
+| `Invalid column name` | DDL과 원천의 컬럼 이름이 다름 |
+
+```sql
+SELECT * FROM iceberg.lims_test_schema.테이블명 LIMIT 5
+```
+
+원천의 같은 행과 비교해 **컬럼마다 맞는 값**이 들어 있는지 봅니다. 순서대로 넣는 방식이면 오류 없이 옆 칸에 들어갈 수도 있습니다.
+
+성공하면 컬럼 목록을 첫 번째 Bash 노드가 테이블마다 자동으로 뽑아 넘기도록 바꿉니다.
