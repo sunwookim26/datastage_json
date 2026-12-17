@@ -18,8 +18,8 @@
 |---|---|---|
 | 0 | Bash 노드에 있는 도구 확인 | ✅ `curl`, `jq`, `cpdctl` 있음 / `python3`, `java`, `psql` 없음 |
 | 1 | [메타 테이블 만들기](#1-메타-테이블-만들기) | ✅ 테이블 6개 등록 |
-| 2 | [파이프라인 매개변수](#2-파이프라인-매개변수) | ⬜ |
-| 3 | [① Run Bash script](#3--run-bash-script) | ⬜ |
+| 2 | [파이프라인 매개변수](#2-파이프라인-매개변수) | 진행 중 (`base_dt`, `btch_id` 확인) |
+| 3 | [① Run Bash script](#3--run-bash-script) | ✅ 메타 조회 성공, 테이블 6개 출력 |
 | 4 | [② Loop in sequence](#4--loop-in-sequence) | ⬜ |
 | 5 | [ETL Flow 맞추기](#5-etl-flow-맞추기) | ⬜ |
 | 6 | [③ Run DataStage job](#6--run-datastage-job) | ⬜ |
@@ -147,7 +147,7 @@ echo "대상: $LIST"
 | `대상 테이블이 없습니다` | 메타 테이블에 `LIMS2`, `use_yn = 'Y'` 행이 없음 |
 | `unbound variable` | 환경 변수나 출력 변수 이름이 다름 |
 
-가짜 Presto 서버로 테스트한 코드이고, 실제 환경에서는 확인 전입니다.
+2026-12-17 실제 환경에서 메타 테이블 조회에 성공했습니다.
 
 ## 4. ② Loop in sequence
 
