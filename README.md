@@ -114,7 +114,7 @@ Oracle은 별칭에 큰따옴표가 필요합니다: `RESULT_ID AS "result_id"`
 | **쓰기 모드** (Write mode) | **Ingest (수집)** | Presto를 거치지 않고 스토리지에 바로 씀 |
 | 카탈로그 / 스키마 / 테이블 | `iceberg` / `lims_test_schema` / `tb_result` | 오타 주의. Append는 없는 테이블을 새로 만듦 |
 | 엔진 ID | Presto(Java) 엔진 ID | 이전 SQL 실행에 필요할 수 있음 |
-| 파티션 컬럼 | 비워두기 | DDL에 이미 있음. STEP 3에서 확인 |
+| **파티션 컬럼** | **`base_dt`** | DDL에 파티션이 있어도 비워두면 `base_dt`가 NULL로 들어감 |
 | 이전 SQL | 비워두기 | STEP 4에서 추가 |
 | 이후 SQL | 비워두기 | |
 | 힙 크기 | 기본값 (512MB) | 메모리 오류가 나면 늘리기 |

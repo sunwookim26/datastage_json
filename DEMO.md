@@ -119,6 +119,7 @@ SELECT #src_cols# FROM #src_tbl# WHERE #where_cond#
 | 쓰기 모드 | **Ingest** |
 | 카탈로그 / 스키마 / 테이블 | `iceberg` / `#tgt_schema#` / `#tgt_tbl#` |
 | 이전 SQL | 처음에는 비움. 5번에서 추가 |
+| **파티션 컬럼** | **`base_dt`** (비워두면 NULL로 들어감) |
 | 나머지 | 기본값 |
 
 ### ④ RCP
