@@ -11,7 +11,9 @@
 
 ## 지금 할 일
 
-> **현재 목표: LIMS2 소량 테이블로 고객 데모** → **[DEMO.md](DEMO.md)** 를 순서대로 따라 하세요. (원천 연결 ✅, 다음은 테이블 고르기와 DDL 실행)
+> **현재 목표: LIMS2 소량 테이블로 고객 데모** → **[DEMO.md](DEMO.md)** 를 순서대로 따라 하세요. (원천 연결 ✅, watsonx.data 연결 ✅, 다음은 테이블 고르기와 DDL 실행)
+>
+> watsonx.data 연결 만드는 법: **[연결asset.md](연결asset.md)**
 >
 > 아래 STEP은 단계별 설정을 자세히 볼 때 참고합니다.
 
@@ -226,5 +228,6 @@ CAST(amt    AS decimal(19,4)) AS amt
 
 | 날짜 | 내용 |
 |---|---|
+| 2026-12-17 | watsonx.data 연결 성공, [연결asset.md](연결asset.md) 추가 |
 | 2026-12-17 | 첫 데모 가이드 [DEMO.md](DEMO.md) 추가, LIMS2 원천 연결 확인 |
 | 2026-12-17 | 저장소를 README 하나로 정리. 이전 샘플 JSON·스크립트는 커밋 `ac03f07`에서 볼 수 있음 |
