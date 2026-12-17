@@ -17,7 +17,7 @@
 | 순서 | 할 일 | 상태 |
 |---|---|---|
 | 0 | Bash 노드에 있는 도구 확인 | ✅ `curl`, `jq`, `cpdctl` 있음 / `python3`, `java`, `psql` 없음 |
-| 1 | [메타 테이블 만들기](#1-메타-테이블-만들기) | ⬜ |
+| 1 | [메타 테이블 만들기](#1-메타-테이블-만들기) | ✅ 테이블 6개 등록 |
 | 2 | [파이프라인 매개변수](#2-파이프라인-매개변수) | ⬜ |
 | 3 | [① Run Bash script](#3--run-bash-script) | ⬜ |
 | 4 | [② Loop in sequence](#4--loop-in-sequence) | ⬜ |
@@ -58,9 +58,9 @@ INSERT INTO iceberg.lims_test_schema.etl_tbl_meta VALUES
 |---|---|---|
 | `base_dt` | String | 비움 (실행할 때 `2026-12-17` 형식으로 입력) |
 | `btch_id` | String | `DEMO_01` |
-| `presto_password` | **Encrypted(암호화)** | DBeaver에 넣은 비밀번호 |
+| `presto_password` | **Encrypted(암호화)** | **API 키** (API 키로 접속할 때) 또는 비밀번호 |
 
-비밀번호는 스크립트에 직접 쓰지 않습니다.
+API 키와 비밀번호는 스크립트에 직접 쓰지 않습니다. API 키를 **새로 생성하면 기존 키가 폐기**되어 만들어 둔 연결이 끊길 수 있으므로, 연결 asset에 쓴 키를 그대로 씁니다.
 
 ## 3. ① Run Bash script
 
@@ -71,7 +71,7 @@ INSERT INTO iceberg.lims_test_schema.etl_tbl_meta VALUES
 | 이름 | 값 |
 |---|---|
 | `PRESTO_URL` | `https://<DBeaver의 호스트>:<포트>` |
-| `PRESTO_USER` | DBeaver의 사용자 이름 |
+| `PRESTO_USER` | API 키로 접속: **`ibmlhapikey_로그인아이디`** / 비밀번호로 접속: 로그인 아이디 |
 | `PRESTO_PASSWORD` | 파이프라인 매개변수 `presto_password` 선택 |
 
 ### 입력 → 스크립트 코드
@@ -141,7 +141,7 @@ echo "대상: $LIST"
 |---|---|
 | `error setting certificate file` | 인증서를 안 바꿨거나 줄이 빠짐 |
 | `SSL certificate problem` | 엔진 주소의 인증서가 아님. 엔진 주소를 브라우저로 열어 다시 받음 |
-| `returned error: 401` | 사용자 이름 또는 비밀번호 |
+| `returned error: 401` | `PRESTO_USER`에 `ibmlhapikey_`가 빠졌는지, API 키 또는 비밀번호 |
 | `Could not resolve host`, 시간 초과 | `PRESTO_URL`의 주소, 포트 |
 | `Presto 오류: ... does not exist` | 메타 테이블 이름 |
 | `대상 테이블이 없습니다` | 메타 테이블에 `LIMS2`, `use_yn = 'Y'` 행이 없음 |
