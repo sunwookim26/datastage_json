@@ -177,7 +177,7 @@ DELETE FROM raw_iceberg.#tgt_schema#.#tgt_tbl# WHERE base_dt = DATE '#base_dt#'
 
 ## 6. 메타 테이블과 파이프라인
 
-> 노드별로 하나씩 따라 하려면 **[job설정.md](job설정.md)** 를 봅니다.
+> **이 절은 [job설정.md](job설정.md)로 대체되었습니다.** Bash 노드에 `python3`가 없어 아래 스크립트는 쓸 수 없고, 메타 테이블 구조와 ETL 파라미터도 job설정.md 쪽이 최신입니다.
 
 ### 6-1. 데모용 메타 테이블
 
