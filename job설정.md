@@ -1,6 +1,6 @@
 # job 설정: 파이프라인 노드
 
-> ⭐ **지금 할 것: [9. 적재 후 확인된 것](#9-적재-후-확인된-것)** (`ld_dtm` 시간 차이 확인)
+> ⭐ **지금 할 것: [10. 테이블 6개 한 번에 돌리기](#10-테이블-6개-한-번에-돌리기)** (맨 아래)
 
 ```
 [① Run Bash script] ──▶ [② Loop in sequence]
@@ -28,7 +28,8 @@
 | 6 | [③ Run DataStage job](#6--run-datastage-job) | ✅ 파라미터 전달 확인 |
 | 7 | [실행과 확인](#7-실행과-확인) | 적재 단계에서 숫자 오류 |
 | 8 | [숫자 오류 고치기](#8-숫자-오류-고치기-컬럼-순서-맞추기) | ✅ 테이블 1개 적재 성공 |
-| 9 | [적재 후 값 확인](#9-적재-후-확인된-것) | `base_dt` ✅ / `ld_dtm` 시간 차이 확인 중 |
+| 9 | [적재 후 값 확인](#9-적재-후-확인된-것) | `base_dt` ✅ / 컬럼 순서 ✅ / `ld_dtm` 시간 확인 중 |
+| 10 | [테이블 6개 한 번에](#10-테이블-6개-한-번에-돌리기) | ⬜ 지금 여기 |
 
 ---
 
@@ -333,8 +334,109 @@ SELECT * FROM iceberg.lims_test_schema.테이블명 LIMIT 5
 
 | 항목 | 결과 |
 |---|---|
-| 컬럼 순서 | Iceberg 순서대로 컬럼을 적으니 적재 성공. Ingest는 **순서대로** 넣는 것으로 보임. `SELECT *`는 쓰지 않음 |
+| 컬럼 순서 | **Ingest는 이름이 아니라 순서대로 넣음 (2026-12-17 시험으로 확인).** 이름을 그대로 두고 1번, 2번 컬럼 자리만 바꾸니 숫자 변환 오류가 남. 타입이 같은 컬럼끼리 어긋나면 **오류 없이 잘못 들어가므로** `SELECT *`는 쓰지 않음 |
+| 관리 컬럼 4개 | 원천 컬럼 **뒤에** 와야 하므로 SQL에서 만듦. Transformer에서 추가하면 맨 앞에 붙어 어긋남 |
 | `base_dt`가 NULL | 타겟 노드의 **파티션 컬럼에 `base_dt`** 를 넣어 해결 |
-| `ld_dtm` 시간 | 한국 시간으로 보냈는데 **5시간 이르게** 보임. 원인 확인 중 |
+| `ld_dtm` 시간 | 한국 시간으로 보냈는데 **5시간 이르게** 저장됨. Run DataStage job 노드의 환경 변수에 `TZ` = `UTC`를 추가함. 결과 확인 전 |
 
 원천의 날짜시간 컬럼도 같은 영향을 받을 수 있으므로, 시간 문제를 해결하기 전에는 날짜시간 컬럼이 있는 테이블의 적재 결과를 믿지 않습니다.
+
+---
+
+## 10. 테이블 6개 한 번에 돌리기
+
+8번에서 손으로 붙여 넣던 컬럼 목록을 첫 번째 Bash가 **Iceberg에서 순서대로 뽑아** `col_list`로 넘깁니다. 고칠 곳은 5곳입니다.
+
+| 순서 | 어디 | 할 일 |
+|---|---|---|
+| 10-1 | 첫 번째 Bash | 코드 두 군데 교체 |
+| 10-2 | 쪼개기 Bash | 코드 교체, 출력 변수 `col_list` 추가 |
+| 10-3 | ETL Flow | 매개변수 `col_list` 추가, SQL 교체, 컴파일 |
+| 10-4 | Run DataStage job | `col_list` 연결 |
+| 10-5 | 실행 | 2개 먼저, 그다음 6개 |
+
+### 10-1. 첫 번째 Bash (Loop 밖)
+
+인증서는 그대로 두고 **두 군데만** 바꿉니다.
+
+**① `SQL="SELECT`부터 `ORDER BY tgt_tbl"`까지를 아래로 교체**
+
+```bash
+SQL="SELECT m.tgt_schema, m.tgt_tbl, m.where_cond,
+       array_join(array_agg('[' || c.column_name || '] AS ' || c.column_name ORDER BY c.ordinal_position), ', ')
+FROM iceberg.lims_test_schema.etl_tbl_meta m
+LEFT JOIN iceberg.information_schema.columns c
+  ON c.table_schema = 'lims_test_schema'
+ AND c.table_name = m.tgt_tbl
+ AND c.column_name NOT IN ('btch_id', 'base_dt', 'ld_dtm', 'src_sys_cd')
+WHERE m.src_sys_cd = 'LIMS2' AND m.use_yn = 'Y'
+GROUP BY m.tgt_schema, m.tgt_tbl, m.where_cond
+ORDER BY m.tgt_tbl"
+```
+
+**② `LIST=$(printf`로 시작하는 한 줄을 아래로 교체**
+
+```bash
+NODDL=$(printf '%s' "$ROWS" | jq -r '[.[] | select((.[3] // "") == "") | .[1]] | join(", ")')
+if [ -n "$NODDL" ]; then echo "Iceberg에 테이블이 없음(DDL 먼저 실행): $NODDL"; exit 1; fi
+printf '%s' "$ROWS" | jq -r '.[] | "\(.[1]): 컬럼 목록 \(.[3] | utf8bytelength) bytes"'
+LIST=$(printf '%s' "$ROWS" | jq -c 'map({tgt_schema: .[0], tgt_tbl: .[1], where_cond: .[2], col_list: .[3]})')
+```
+
+로그에 테이블마다 `컬럼 목록 ... bytes`가 나옵니다. **2,000을 넘는 테이블은** 파라미터 크기 제한(2KB)에 걸릴 수 있으므로 우선 `use_yn = 'N'`으로 뺍니다.
+
+`Iceberg에 테이블이 없음`이 나오면 그 테이블의 DDL을 먼저 실행합니다.
+
+### 10-2. 쪼개기 Bash (Loop 안)
+
+스크립트 전체를 교체하고, 출력 변수에 `col_list` (String)를 추가합니다.
+
+```bash
+echo "ITEM=$ITEM"
+pick() { printf '%s' "$ITEM" | jq -j "(fromjson? // .) | .$1"; }
+pick tgt_schema > "$tgt_schema_PATH"
+pick tgt_tbl    > "$tgt_tbl_PATH"
+pick where_cond > "$where_cond_PATH"
+pick col_list   > "$col_list_PATH"
+echo "table=$(cat "$tgt_tbl_PATH") where=$(cat "$where_cond_PATH")"
+```
+
+### 10-3. ETL Flow
+
+1. `{#}`에서 로컬 매개변수 `col_list` (String) 추가. 기본값은 비움
+2. Microsoft SQL Server 노드의 선택 명령문을 아래로 교체
+
+```sql
+SELECT TOP 500
+       #col_list#,
+       '#btch_id#' AS btch_id,
+       CAST('#base_dt#' AS date) AS base_dt,
+       CAST(DATEADD(HOUR, 9, SYSUTCDATETIME()) AS datetime2(6)) AS ld_dtm,
+       '#src_sys_cd#' AS src_sys_cd
+FROM dbo.#tgt_tbl#
+WHERE #where_cond#
+```
+
+3. 저장 → **컴파일**
+
+### 10-4. Run DataStage job
+
+`col_list`를 **다른 노드에서 선택 → 쪼개기 노드 → `col_list`** 로 연결합니다. 안 보이면 ETL을 컴파일한 뒤 노드를 다시 엽니다.
+
+### 10-5. 실행
+
+먼저 **2개만** `use_yn = 'Y'`로 두고 실행합니다. 하나는 **날짜시간 컬럼이 있는 테이블**로 고릅니다. 시간이 원천과 같은지 확인하기 위해서입니다.
+
+```sql
+SELECT tgt_tbl, use_yn FROM iceberg.lims_test_schema.etl_tbl_meta;
+```
+
+2개가 되면 6개를 모두 켜고 실행합니다. 같은 `base_dt`로 다시 실행하면 중복되므로 날짜를 바꾸거나 먼저 지웁니다.
+
+**테이블마다 확인할 것**
+
+- [ ] 건수가 500건 이하로 들어옴
+- [ ] 원천의 같은 행과 비교해 컬럼마다 맞는 값이 들어 있음
+- [ ] 날짜시간 컬럼이 원천과 같은 시각임
+
+`Invalid column name`이 나오면 DDL과 원천의 컬럼 이름이 다른 테이블이고, 숫자 오류가 나면 DDL의 타입이 실제와 다른 테이블입니다.
