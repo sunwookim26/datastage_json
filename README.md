@@ -39,7 +39,7 @@
 | 항목 | 내용 |
 |---|---|
 | 구조 | 원천 커넥터 → Transformer → watsonx.data 커넥터. 중간 Data Set은 만들지 않음 |
-| 타겟 이름 | `raw_iceberg.{시스템 코드 소문자}.{테이블명 소문자}` |
+| 타겟 이름 | `raw_iceberg.{시스템 코드 소문자}.{테이블명 소문자}` (정식). **지금은 임시로 `iceberg.lims_test_schema.{테이블명 소문자}`** |
 | 적재 방식 | 증분이 기본. 수정일시 컬럼이 없는 테이블은 예외로 따로 결정 |
 | 쓰기 방식 | Ingest + Append |
 | 관리 컬럼 | `btch_id`, `base_dt`(파티션), `ld_dtm`, `src_sys_cd` |
@@ -66,7 +66,7 @@
 5. Presto에서 그 테이블 DDL만 실행하고 확인
 
    ```sql
-   SHOW CREATE TABLE raw_iceberg.lims1.tb_result;
+   SHOW CREATE TABLE iceberg.lims_test_schema.tb_result;
    ```
 
 > `CREATE TABLE IF NOT EXISTS`는 이미 있는 테이블을 바꾸지 않습니다. 파티션 없이 만든 테이블은 데이터가 없을 때 지우고 다시 만드세요.
@@ -112,7 +112,7 @@ Oracle은 별칭에 큰따옴표가 필요합니다: `RESULT_ID AS "result_id"`
 |---|---|---|
 | **테이블 조치** (Table action) | **Append (추가)** | 먼저 바꿔야 쓰기 모드가 나타남 |
 | **쓰기 모드** (Write mode) | **Ingest (수집)** | Presto를 거치지 않고 스토리지에 바로 씀 |
-| 카탈로그 / 스키마 / 테이블 | `raw_iceberg` / `lims1` / `tb_result` | 오타 주의. Append는 없는 테이블을 새로 만듦 |
+| 카탈로그 / 스키마 / 테이블 | `iceberg` / `lims_test_schema` / `tb_result` | 오타 주의. Append는 없는 테이블을 새로 만듦 |
 | 엔진 ID | Presto(Java) 엔진 ID | 이전 SQL 실행에 필요할 수 있음 |
 | 파티션 컬럼 | 비워두기 | DDL에 이미 있음. STEP 3에서 확인 |
 | 이전 SQL | 비워두기 | STEP 4에서 추가 |
@@ -138,13 +138,13 @@ RCP(Runtime column propagation)는 컬럼을 하나하나 정의하지 않아도
 
 ```sql
 -- 건수: 원천의 SELECT count(*) 와 비교
-SELECT base_dt, count(*) FROM raw_iceberg.lims1.tb_result GROUP BY base_dt;
+SELECT base_dt, count(*) FROM iceberg.lims_test_schema.tb_result GROUP BY base_dt;
 
 -- 값이 비어 있는 컬럼이 없는지, 한글과 날짜가 맞는지
-SELECT * FROM raw_iceberg.lims1.tb_result LIMIT 20;
+SELECT * FROM iceberg.lims_test_schema.tb_result LIMIT 20;
 
 -- base_dt 파티션이 생겼는지
-SELECT * FROM raw_iceberg.lims1."tb_result$partitions";
+SELECT * FROM iceberg.lims_test_schema."tb_result$partitions";
 ```
 
 | 증상 | 먼저 볼 곳 |
@@ -160,7 +160,7 @@ SELECT * FROM raw_iceberg.lims1."tb_result$partitions";
 타겟 커넥터의 **이전 SQL**에 추가하고 같은 날짜로 두 번 실행합니다.
 
 ```sql
-DELETE FROM raw_iceberg.lims1.tb_result WHERE base_dt = DATE '2026-12-17'
+DELETE FROM iceberg.lims_test_schema.tb_result WHERE base_dt = DATE '2026-12-17'
 ```
 
 - 건수가 그대로면 성공

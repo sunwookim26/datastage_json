@@ -66,11 +66,11 @@ ORDER BY d DESC
 ## 2. DDL 실행
 
 1. `type_converting`으로 LIMS 2.0 DDL 생성
-2. 고른 테이블의 DDL만 Presto에서 실행
+2. 고른 테이블의 DDL에서 앞부분 `raw_iceberg.lims2.`를 임시 위치인 `iceberg.lims_test_schema.`로 바꾸고 Presto에서 실행
 3. 끝에 `partitioning = ARRAY['base_dt']`가 있는지 확인
 
 ```sql
-SHOW CREATE TABLE raw_iceberg.lims2.tb_result;
+SHOW CREATE TABLE iceberg.lims_test_schema.tb_result;
 ```
 
 ## 3. Flow 만들기
@@ -82,7 +82,7 @@ SHOW CREATE TABLE raw_iceberg.lims2.tb_result;
 | `src_tbl` | `dbo.TB_RESULT` |
 | `src_cols` | `RESULT_ID AS result_id, RESULT_NM AS result_nm, UPD_DT AS upd_dt` |
 | `where_cond` | `UPD_DT < '20261216'` |
-| `tgt_schema` | `lims2` |
+| `tgt_schema` | `lims_test_schema` |
 | `tgt_tbl` | `tb_result` |
 | `base_dt` | `2026-12-15` |
 | `btch_id` | `DEMO_01` |
@@ -117,7 +117,7 @@ SELECT #src_cols# FROM #src_tbl# WHERE #where_cond#
 |---|---|
 | 테이블 조치 | **Append(추가)** 먼저 선택 |
 | 쓰기 모드 | **Ingest** |
-| 카탈로그 / 스키마 / 테이블 | `raw_iceberg` / `#tgt_schema#` / `#tgt_tbl#` |
+| 카탈로그 / 스키마 / 테이블 | `iceberg` / `#tgt_schema#` / `#tgt_tbl#` |
 | 이전 SQL | 처음에는 비움. 5번에서 추가 |
 | 나머지 | 기본값 |
 
@@ -135,8 +135,8 @@ SQL Server와 Transformer 각각 **출력 → 컬럼**에서 RCP를 켭니다. �
 -- 원천
 SELECT COUNT(*) FROM dbo.TB_RESULT WHERE UPD_DT < '20261216';
 -- Presto
-SELECT COUNT(*) FROM raw_iceberg.lims2.tb_result WHERE base_dt = DATE '2026-12-15';
-SELECT * FROM raw_iceberg.lims2.tb_result LIMIT 20;
+SELECT COUNT(*) FROM iceberg.lims_test_schema.tb_result WHERE base_dt = DATE '2026-12-15';
+SELECT * FROM iceberg.lims_test_schema.tb_result LIMIT 20;
 ```
 
 건수가 같고, 빈 컬럼이 없고, 한글과 날짜가 맞으면 통과입니다.
@@ -153,7 +153,7 @@ SELECT * FROM raw_iceberg.lims2.tb_result LIMIT 20;
 
 ```sql
 SELECT base_dt, btch_id, COUNT(*) AS cnt, MAX(ld_dtm) AS ld_dtm
-FROM raw_iceberg.lims2.tb_result
+FROM iceberg.lims_test_schema.tb_result
 GROUP BY base_dt, btch_id
 ORDER BY base_dt;
 ```
@@ -170,7 +170,7 @@ ORDER BY base_dt;
 이전 SQL에 추가하고 3회차를 한 번 더 실행합니다. 건수가 그대로면 통과입니다.
 
 ```sql
-DELETE FROM raw_iceberg.#tgt_schema#.#tgt_tbl# WHERE base_dt = DATE '#base_dt#'
+DELETE FROM iceberg.#tgt_schema#.#tgt_tbl# WHERE base_dt = DATE '#base_dt#'
 ```
 
 건수가 두 배가 되면 이전 SQL이 동작하지 않은 것입니다. 데모에서는 Presto에서 같은 DELETE를 직접 실행한 뒤 다시 적재합니다.
@@ -184,7 +184,7 @@ DELETE FROM raw_iceberg.#tgt_schema#.#tgt_tbl# WHERE base_dt = DATE '#base_dt#'
 정식 메타 테이블이 생기기 전까지 쓰는 **임시 테이블**입니다. 스키마는 쓰기 권한이 있는 곳으로 바꿉니다.
 
 ```sql
-CREATE TABLE IF NOT EXISTS raw_iceberg.etl_demo.etl_tbl_meta (
+CREATE TABLE IF NOT EXISTS iceberg.lims_test_schema.etl_tbl_meta (
     src_sys_cd varchar,
     src_tbl    varchar,
     src_cols   varchar,
@@ -195,11 +195,11 @@ CREATE TABLE IF NOT EXISTS raw_iceberg.etl_demo.etl_tbl_meta (
     use_yn     varchar
 ) WITH (format = 'PARQUET');
 
-INSERT INTO raw_iceberg.etl_demo.etl_tbl_meta VALUES
+INSERT INTO iceberg.lims_test_schema.etl_tbl_meta VALUES
 ('LIMS2', 'dbo.TB_RESULT', 'RESULT_ID AS result_id, RESULT_NM AS result_nm, UPD_DT AS upd_dt',
- 'UPD_DT', 'lims2', 'tb_result', 1, 'Y'),
+ 'UPD_DT', 'lims_test_schema', 'tb_result', 1, 'Y'),
 ('LIMS2', 'dbo.TB_CODE', 'CODE AS code, CODE_NM AS code_nm',
- NULL, 'lims2', 'tb_code', 2, 'Y');
+ NULL, 'lims_test_schema', 'tb_code', 2, 'Y');
 ```
 
 `src_cols`는 2KB를 넘지 않게 합니다. 컬럼 30개 이하면 보통 문제없습니다.
@@ -229,7 +229,7 @@ command -v python3 && python3 --version
 | `PRESTO_URL` | `https://<Presto 호스트>:<포트>` |
 | `PRESTO_USER` | 계정 |
 | `PRESTO_PASSWORD` | 암호화 파라미터로 연결 |
-| `META_TABLE` | `raw_iceberg.etl_demo.etl_tbl_meta` |
+| `META_TABLE` | `iceberg.lims_test_schema.etl_tbl_meta` |
 | `SRC_SYS_CD` / `FROM_DT` / `TO_DT` | 파이프라인 파라미터 `src_sys_cd` / `from_dt` / `to_dt` |
 
 **출력 변수:** `target_list` (리스트 타입)
@@ -295,7 +295,7 @@ PY
 > **메타 조회가 막히면** 아래 한 줄로 바꿔 Loop부터 확인합니다.
 >
 > ```bash
-> echo '[{"src_tbl":"dbo.TB_CODE","src_cols":"CODE AS code, CODE_NM AS code_nm","where_cond":"1=1","tgt_schema":"lims2","tgt_tbl":"tb_code"}]' > "$target_list_PATH"
+> echo '[{"src_tbl":"dbo.TB_CODE","src_cols":"CODE AS code, CODE_NM AS code_nm","where_cond":"1=1","tgt_schema":"lims_test_schema","tgt_tbl":"tb_code"}]' > "$target_list_PATH"
 > ```
 
 ### 6-4. 노드 ② Loop in sequence
@@ -314,7 +314,7 @@ List input에 ①의 출력 `target_list`를 선택합니다.
 4·5번에서 테스트한 데이터를 비우고 **처음부터 파이프라인으로 세 번** 실행합니다. 테스트 데이터만 들어 있는지 확인한 뒤 지우세요.
 
 ```sql
-DELETE FROM raw_iceberg.lims2.tb_result;
+DELETE FROM iceberg.lims_test_schema.tb_result;
 ```
 
 | 실행 | `base_dt` | `from_dt` | `to_dt` | `btch_id` |

@@ -8,6 +8,8 @@
 
 메타 테이블에서 대상 목록을 읽어, 한 줄마다 `tgt_schema`, `tgt_tbl`, `where_cond`, `base_dt`를 ETL에 보냅니다.
 
+> **현재 위치(임시):** 카탈로그 `iceberg`, 스키마 `lims_test_schema`. 메타 테이블과 적재할 테이블 모두 여기에 둡니다. 정식 위치가 정해지면 메타의 `tgt_schema`, ETL의 카탈로그, 스크립트의 SQL을 바꿉니다.
+
 > public 저장소입니다. 실제 주소, 계정, 비밀번호, 인증서, 테이블 이름은 이 파일에 적지 않습니다.
 
 ## 진행 순서
@@ -29,10 +31,10 @@
 
 DBeaver(Presto)에서 실행합니다. 데모용 임시 테이블입니다.
 
-```sql
-CREATE SCHEMA IF NOT EXISTS raw_iceberg.etl_demo;
+`type_converting`으로 만든 DDL은 `raw_iceberg.lims2.`로 시작하므로, 적재할 테이블의 DDL도 실행 전에 `iceberg.lims_test_schema.`로 바꿉니다.
 
-CREATE TABLE IF NOT EXISTS raw_iceberg.etl_demo.etl_tbl_meta (
+```sql
+CREATE TABLE IF NOT EXISTS iceberg.lims_test_schema.etl_tbl_meta (
     src_sys_cd varchar,
     tgt_schema varchar,
     tgt_tbl    varchar,
@@ -44,8 +46,8 @@ CREATE TABLE IF NOT EXISTS raw_iceberg.etl_demo.etl_tbl_meta (
 **처음에는 테이블 1개만** 넣습니다. `tgt_tbl`은 원천 테이블명을 소문자로 바꾼 것이고, Iceberg DDL의 이름과 같아야 합니다.
 
 ```sql
-INSERT INTO raw_iceberg.etl_demo.etl_tbl_meta VALUES
-('LIMS2', 'lims2', '실제테이블명소문자', '1=1', 'Y');
+INSERT INTO iceberg.lims_test_schema.etl_tbl_meta VALUES
+('LIMS2', 'lims_test_schema', '실제테이블명소문자', '1=1', 'Y');
 ```
 
 ## 2. 파이프라인 매개변수
@@ -88,7 +90,7 @@ PEM
 
 # 2) 메타 테이블 조회 SQL
 SQL="SELECT tgt_schema, tgt_tbl, where_cond
-FROM raw_iceberg.etl_demo.etl_tbl_meta
+FROM iceberg.lims_test_schema.etl_tbl_meta
 WHERE src_sys_cd = 'LIMS2' AND use_yn = 'Y'
 ORDER BY tgt_tbl"
 
@@ -132,7 +134,7 @@ echo "대상: $LIST"
 실행 후 로그에 아래처럼 나오면 성공입니다.
 
 ```
-대상: [{"tgt_schema":"lims2","tgt_tbl":"...","where_cond":"1=1"}]
+대상: [{"tgt_schema":"lims_test_schema","tgt_tbl":"...","where_cond":"1=1"}]
 ```
 
 | 로그 | 원인 |
@@ -175,7 +177,7 @@ WHERE #where_cond#
 | 항목 | 값 |
 |---|---|
 | 테이블 조치 / 쓰기 모드 | Append / Ingest |
-| 카탈로그 / 스키마 / 테이블 | `raw_iceberg` / `#tgt_schema#` / `#tgt_tbl#` |
+| 카탈로그 / 스키마 / 테이블 | `iceberg` / `#tgt_schema#` / `#tgt_tbl#` |
 
 고친 뒤 **저장 → 컴파일 → Job 만들기**까지 합니다.
 
@@ -200,11 +202,11 @@ Loop 항목은 입력 방식을 **다른 노드에서 선택**으로 바꾸고 L
 
 ```sql
 SELECT base_dt, btch_id, count(*) AS cnt
-FROM raw_iceberg.lims2.실제테이블명소문자
+FROM iceberg.lims_test_schema.실제테이블명소문자
 GROUP BY base_dt, btch_id
 ORDER BY base_dt;
 
-SELECT * FROM raw_iceberg.lims2.실제테이블명소문자 LIMIT 10;
+SELECT * FROM iceberg.lims_test_schema.실제테이블명소문자 LIMIT 10;
 ```
 
 - [ ] 건수가 500건 이하로 들어옴
