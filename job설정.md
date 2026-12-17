@@ -335,7 +335,7 @@ SELECT * FROM iceberg.lims_test_schema.테이블명 LIMIT 5
 | 항목 | 결과 |
 |---|---|
 | 컬럼 순서 | **Ingest는 이름이 아니라 순서대로 넣음 (2026-12-17 시험으로 확인).** 이름을 그대로 두고 1번, 2번 컬럼 자리만 바꾸니 숫자 변환 오류가 남. 타입이 같은 컬럼끼리 어긋나면 **오류 없이 잘못 들어가므로** `SELECT *`는 쓰지 않음 |
-| 관리 컬럼 4개 | 원천 컬럼 **뒤에** 와야 하므로 SQL에서 만듦. Transformer에서 추가하면 맨 앞에 붙어 어긋남 |
+| 관리 컬럼 4개 | SQL에서 만듦. Transformer에서 추가하면 맨 앞에 붙어 어긋남. 10번부터는 Iceberg 컬럼 순서 그대로 조립 |
 | 쓰기 모드 비교 | **Insert(삽입)는 이름으로 맞춤.** 1번, 2번 컬럼 자리를 바꿔 보내도 제자리에 들어감 (2026-12-17 시험). Presto를 거치므로 대량 적재 속도는 Ingest와 비교 필요 |
 | `base_dt`가 NULL | 타겟 노드의 **파티션 컬럼에 `base_dt`** 를 넣어 해결 |
 | `ld_dtm` 시간 | 한국 시간으로 보냈는데 **5시간 이르게** 저장됨. Run DataStage job 노드의 환경 변수에 `TZ` = `UTC`를 추가함. 결과 확인 전 |
@@ -346,11 +346,11 @@ SELECT * FROM iceberg.lims_test_schema.테이블명 LIMIT 5
 
 ## 10. 테이블 6개 한 번에 돌리기
 
-8번에서 손으로 붙여 넣던 컬럼 목록을 첫 번째 Bash가 **Iceberg에서 순서대로 뽑아** `col_list`로 넘깁니다. 고칠 곳은 5곳입니다.
+8번에서 손으로 붙여 넣던 컬럼 목록을 첫 번째 Bash가 **Iceberg 컬럼 순서대로 SELECT 전체를 조립**해서 `col_list`로 넘깁니다. 관리 컬럼 4개도 Iceberg에 있는 위치 그대로 들어가므로, 관리 컬럼이 앞에 있든 뒤에 있든 순서가 맞습니다. 배경은 [설계_스키마변경.md](설계_스키마변경.md)를 봅니다.
 
 | 순서 | 어디 | 할 일 |
 |---|---|---|
-| 10-1 | 첫 번째 Bash | 코드 두 군데 교체 |
+| 10-1 | 첫 번째 Bash | 환경 변수 3개 추가, 코드 세 군데 교체 |
 | 10-2 | 쪼개기 Bash | 코드 교체, 출력 변수 `col_list` 추가 |
 | 10-3 | ETL Flow | 매개변수 `col_list` 추가, SQL 교체, 컴파일 |
 | 10-4 | Run DataStage job | `col_list` 연결 |
@@ -358,35 +358,56 @@ SELECT * FROM iceberg.lims_test_schema.테이블명 LIMIT 5
 
 ### 10-1. 첫 번째 Bash (Loop 밖)
 
-인증서는 그대로 두고 **두 군데만** 바꿉니다.
+**환경 변수 3개 추가**
 
-**① `SQL="SELECT`부터 `ORDER BY tgt_tbl"`까지를 아래로 교체**
+| 이름 | 값 |
+|---|---|
+| `BASE_DT` | 파이프라인 매개변수 `base_dt` |
+| `BTCH_ID` | 파이프라인 매개변수 `btch_id` |
+| `SRC_SYS_CD` | `LIMS2` (직접 입력) |
+
+인증서는 그대로 두고 아래 세 군데를 바꿉니다.
+
+**① `SQL="SELECT`부터 `ORDER BY ...tgt_tbl"`까지를 교체**
 
 ```bash
 SQL="SELECT m.tgt_schema, m.tgt_tbl, m.where_cond,
-       array_join(array_agg('[' || c.column_name || '] AS ' || c.column_name ORDER BY c.ordinal_position), ', ')
+       array_join(array_agg(c.column_name ORDER BY c.ordinal_position), ',')
 FROM iceberg.lims_test_schema.etl_tbl_meta m
 LEFT JOIN iceberg.information_schema.columns c
-  ON c.table_schema = 'lims_test_schema'
+  ON c.table_schema = m.tgt_schema
  AND c.table_name = m.tgt_tbl
- AND c.column_name NOT IN ('btch_id', 'base_dt', 'ld_dtm', 'src_sys_cd')
-WHERE m.src_sys_cd = 'LIMS2' AND m.use_yn = 'Y'
+WHERE m.src_sys_cd = '$SRC_SYS_CD' AND m.use_yn = 'Y'
 GROUP BY m.tgt_schema, m.tgt_tbl, m.where_cond
 ORDER BY m.tgt_tbl"
 ```
 
-**② `LIST=$(printf`로 시작하는 한 줄을 아래로 교체**
+**② `# 3) 여기부터는 고치지 않음` 바로 아래에 두 줄 추가**
+
+```bash
+case "$BASE_DT" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "BASE_DT 형식 오류: '$BASE_DT' (예: 2026-12-17)"; exit 1;; esac
+case "$BTCH_ID$SRC_SYS_CD" in *"'"*) echo "BTCH_ID, SRC_SYS_CD에 작은따옴표를 쓸 수 없음"; exit 1;; esac
+```
+
+**③ `LIST=$(printf`로 시작하는 줄을 교체.** 이미 `NODDL=`이 있는 버전이면 `NODDL=`부터 `bytes"'`로 끝나는 줄까지를 교체합니다.
 
 ```bash
 NODDL=$(printf '%s' "$ROWS" | jq -r '[.[] | select((.[3] // "") == "") | .[1]] | join(", ")')
 if [ -n "$NODDL" ]; then echo "Iceberg에 테이블이 없음(DDL 먼저 실행): $NODDL"; exit 1; fi
-printf '%s' "$ROWS" | jq -r '.[] | "\(.[1]): 컬럼 목록 \(.[3] | utf8bytelength) bytes"'
-LIST=$(printf '%s' "$ROWS" | jq -c 'map({tgt_schema: .[0], tgt_tbl: .[1], where_cond: .[2], col_list: .[3]})')
+LIST=$(printf '%s' "$ROWS" | jq -c --arg b "$BTCH_ID" --arg d "$BASE_DT" --arg s "$SRC_SYS_CD" '
+  map({tgt_schema: .[0], tgt_tbl: .[1], where_cond: .[2],
+       col_list: (.[3] | split(",") | map(
+         if   . == "btch_id"    then "'"'"'\($b)'"'"' AS btch_id"
+         elif . == "base_dt"    then "CAST('"'"'\($d)'"'"' AS date) AS base_dt"
+         elif . == "ld_dtm"     then "CAST(DATEADD(HOUR, 9, SYSUTCDATETIME()) AS datetime2(6)) AS ld_dtm"
+         elif . == "src_sys_cd" then "'"'"'\($s)'"'"' AS src_sys_cd"
+         else "[" + . + "]" end) | join(", "))})')
+printf '%s' "$LIST" | jq -r '.[] | "\(.tgt_tbl): 컬럼 목록 \(.col_list | utf8bytelength) bytes"'
 ```
 
-로그에 테이블마다 `컬럼 목록 ... bytes`가 나옵니다. **2,000을 넘는 테이블은** 파라미터 크기 제한(2KB)에 걸릴 수 있으므로 우선 `use_yn = 'N'`으로 뺍니다.
+> 코드 전체를 한 번에 바꾸고 싶으면 [전체 코드](#10-6-첫-번째-bash-전체-코드)를 복사해 인증서만 다시 넣습니다.
 
-`Iceberg에 테이블이 없음`이 나오면 그 테이블의 DDL을 먼저 실행합니다.
+로그에 테이블마다 `컬럼 목록 ... bytes`가 나옵니다. **2,000을 넘는 테이블은** 우선 `use_yn = 'N'`으로 뺍니다. `Iceberg에 테이블이 없음`이 나오면 그 테이블의 DDL을 먼저 실행합니다.
 
 ### 10-2. 쪼개기 Bash (Loop 안)
 
@@ -405,15 +426,10 @@ echo "table=$(cat "$tgt_tbl_PATH") where=$(cat "$where_cond_PATH")"
 ### 10-3. ETL Flow
 
 1. `{#}`에서 로컬 매개변수 `col_list` (String) 추가. 기본값은 비움
-2. Microsoft SQL Server 노드의 선택 명령문을 아래로 교체
+2. Microsoft SQL Server 노드의 선택 명령문을 아래로 교체. 관리 컬럼은 `col_list` 안에 들어 있습니다.
 
 ```sql
-SELECT TOP 500
-       #col_list#,
-       '#btch_id#' AS btch_id,
-       CAST('#base_dt#' AS date) AS base_dt,
-       CAST(DATEADD(HOUR, 9, SYSUTCDATETIME()) AS datetime2(6)) AS ld_dtm,
-       '#src_sys_cd#' AS src_sys_cd
+SELECT TOP 500 #col_list#
 FROM dbo.#tgt_tbl#
 WHERE #where_cond#
 ```
@@ -426,7 +442,7 @@ WHERE #where_cond#
 
 ### 10-5. 실행
 
-먼저 **2개만** `use_yn = 'Y'`로 두고 실행합니다. 하나는 **날짜시간 컬럼이 있는 테이블**로 고릅니다. 시간이 원천과 같은지 확인하기 위해서입니다.
+먼저 **2개만** `use_yn = 'Y'`로 두고 실행합니다. 하나는 **날짜시간 컬럼이 있는 테이블**로 고릅니다.
 
 ```sql
 SELECT tgt_tbl, use_yn FROM iceberg.lims_test_schema.etl_tbl_meta;
@@ -439,5 +455,70 @@ SELECT tgt_tbl, use_yn FROM iceberg.lims_test_schema.etl_tbl_meta;
 - [ ] 건수가 500건 이하로 들어옴
 - [ ] 원천의 같은 행과 비교해 컬럼마다 맞는 값이 들어 있음
 - [ ] 날짜시간 컬럼이 원천과 같은 시각임
+- [ ] `base_dt`, `btch_id`, `ld_dtm`, `src_sys_cd`가 채워짐
 
 `Invalid column name`이 나오면 DDL과 원천의 컬럼 이름이 다른 테이블이고, 숫자 오류가 나면 DDL의 타입이 실제와 다른 테이블입니다.
+
+### 10-6. 첫 번째 Bash 전체 코드
+
+맨 위 인증서만 연결 asset에 넣은 것으로 바꿉니다.
+
+```bash
+set -eu
+
+# 1) SSL 인증서: 연결 asset에 넣은 것과 같은 내용
+cat > /tmp/wxd_ca.pem <<'PEM'
+-----BEGIN CERTIFICATE-----
+여기에 인증서 내용을 그대로 붙여 넣기
+-----END CERTIFICATE-----
+PEM
+
+# 2) 메타 테이블 조회 SQL
+SQL="SELECT m.tgt_schema, m.tgt_tbl, m.where_cond,
+       array_join(array_agg(c.column_name ORDER BY c.ordinal_position), ',')
+FROM iceberg.lims_test_schema.etl_tbl_meta m
+LEFT JOIN iceberg.information_schema.columns c
+  ON c.table_schema = m.tgt_schema
+ AND c.table_name = m.tgt_tbl
+WHERE m.src_sys_cd = '$SRC_SYS_CD' AND m.use_yn = 'Y'
+GROUP BY m.tgt_schema, m.tgt_tbl, m.where_cond
+ORDER BY m.tgt_tbl"
+
+# 3) 여기부터는 고치지 않음
+case "$BASE_DT" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "BASE_DT 형식 오류: '$BASE_DT' (예: 2026-12-17)"; exit 1;; esac
+case "$BTCH_ID$SRC_SYS_CD" in *"'"*) echo "BTCH_ID, SRC_SYS_CD에 작은따옴표를 쓸 수 없음"; exit 1;; esac
+PW="$PRESTO_PASSWORD"
+if [ -f "$PW" ]; then PW=$(cat "$PW"); fi
+ESC=$(printf '%s' "$PRESTO_USER:$PW" | sed 's/[\\"]/\\&/g')
+
+call() {
+  printf 'user = "%s"\n' "$ESC" | curl -sS -f --max-time 60 \
+    --cacert /tmp/wxd_ca.pem -K - -H "X-Presto-User: $PRESTO_USER" "$@"
+}
+
+RES=$(call -X POST --data-binary "$SQL" "${PRESTO_URL%/}/v1/statement") || { echo "호출 실패: $RES"; exit 1; }
+ROWS='[]'
+while true; do
+  ERR=$(printf '%s' "$RES" | jq -r '.error.message // empty')
+  if [ -n "$ERR" ]; then echo "Presto 오류: $ERR"; exit 1; fi
+  ROWS=$(printf '%s' "$RES" | jq -c --argjson r "$ROWS" '$r + (.data // [])')
+  NEXT=$(printf '%s' "$RES" | jq -r '.nextUri // empty')
+  if [ -z "$NEXT" ]; then break; fi
+  RES=$(call "$NEXT") || { echo "호출 실패: $RES"; exit 1; }
+done
+
+NODDL=$(printf '%s' "$ROWS" | jq -r '[.[] | select((.[3] // "") == "") | .[1]] | join(", ")')
+if [ -n "$NODDL" ]; then echo "Iceberg에 테이블이 없음(DDL 먼저 실행): $NODDL"; exit 1; fi
+LIST=$(printf '%s' "$ROWS" | jq -c --arg b "$BTCH_ID" --arg d "$BASE_DT" --arg s "$SRC_SYS_CD" '
+  map({tgt_schema: .[0], tgt_tbl: .[1], where_cond: .[2],
+       col_list: (.[3] | split(",") | map(
+         if   . == "btch_id"    then "'"'"'\($b)'"'"' AS btch_id"
+         elif . == "base_dt"    then "CAST('"'"'\($d)'"'"' AS date) AS base_dt"
+         elif . == "ld_dtm"     then "CAST(DATEADD(HOUR, 9, SYSUTCDATETIME()) AS datetime2(6)) AS ld_dtm"
+         elif . == "src_sys_cd" then "'"'"'\($s)'"'"' AS src_sys_cd"
+         else "[" + . + "]" end) | join(", "))})')
+printf '%s' "$LIST" | jq -r '.[] | "\(.tgt_tbl): 컬럼 목록 \(.col_list | utf8bytelength) bytes"'
+if [ "$LIST" = "[]" ]; then echo "대상 테이블이 없습니다"; exit 1; fi
+printf '%s' "$LIST" > "$target_list_PATH"
+echo "대상: $LIST"
+```
