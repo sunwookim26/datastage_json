@@ -1,5 +1,24 @@
 # job 설정: 파이프라인 노드 3개
 
+## ⭐ 지금 복사할 코드
+
+Run Bash script 노드 → 입력 → **스크립트 코드**에 넣고 실행합니다. 메타 테이블을 조회할 때 쓸 도구가 있는지 확인하는 코드입니다.
+
+```bash
+echo "START"
+for t in python3 python curl jq java cpdctl psql; do
+  p=$(command -v $t || true)
+  echo "$t = ${p:-NONE}"
+done
+echo "END"
+```
+
+Bash 노드 로그에서 `START`부터 `END`까지 확인합니다.
+
+> 아래 내용은 파라미터를 `base_dt`, `tgt_schema`, `tgt_tbl`, `where_cond` 중심으로 줄이기 전 버전입니다. 위 결과가 나오면 메타 조회 코드와 함께 고칩니다.
+
+---
+
 파이프라인 `PL_DEMO_RAW`의 노드 3개를 위에서부터 순서대로 설정합니다. ETL Flow와 그 Job은 이미 만들어져 있다고 봅니다.
 
 ```
