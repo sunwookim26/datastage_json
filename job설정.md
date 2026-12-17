@@ -1,9 +1,11 @@
-# job 설정: 파이프라인 노드 3개
+# job 설정: 파이프라인 노드
+
+> ⭐ **지금 할 것: [4-1. Loop 안에 쪼개기 노드 추가](#4-1-loop-안에-쪼개기-노드-추가)** (복사할 코드 있음) → [6. Run DataStage job 연결](#6--run-datastage-job)
 
 ```
 [① Run Bash script] ──▶ [② Loop in sequence]
-  메타 테이블 SELECT         └─ 안쪽: [③ Run DataStage job]
-  → 대상 목록                          ETL 실행
+  메타 테이블 SELECT         └─ 안쪽: [쪼개기 Bash] ──▶ [③ Run DataStage job]
+  → 대상 목록 6개                   1개를 값 3개로        ETL 실행
 ```
 
 메타 테이블에서 대상 목록을 읽어, 한 줄마다 `tgt_schema`, `tgt_tbl`, `where_cond`, `base_dt`를 ETL에 보냅니다.
@@ -159,7 +161,9 @@ echo "대상: $LIST"
 
 ## 4-1. Loop 안에 쪼개기 노드 추가
 
-Loop의 출력에 **카운터와 항목만** 보이고 `tgt_tbl` 같은 이름이 따로 나오지 않아서, 항목 한 줄을 세 값으로 나누는 Bash 노드를 하나 더 둡니다.
+Loop의 출력에 **카운터와 항목만** 보이고 `tgt_tbl` 같은 이름이 따로 나오지 않아서, 항목 한 줄을 세 값으로 나누는 Bash 노드를 하나 더 둡니다. Loop는 `{"tgt_schema":..., "tgt_tbl":..., "where_cond":...}` 한 덩어리를 넘기는데, ETL은 칸이 세 개로 나뉘어 있기 때문입니다.
+
+Loop **안쪽**에 Run Bash script를 추가하고 Run DataStage job **앞에** 연결합니다.
 
 ```
 Loop 안쪽: [Run Bash script: 쪼개기] ──▶ [Run DataStage job]
