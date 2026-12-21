@@ -174,3 +174,56 @@ GROUP BY 1, 2, 3, 4;
 | 파라미터 이름 | `base_dt`, `src_sys_cd`가 출력 컬럼 이름과 같음. 컴파일 오류가 나면 `p_base_dt`, `p_src_sys_cd`로 바꿔 시험 |
 | `ld_dtm` 시간대 | 런타임이 한국 시간과 14시간 차이(미국 동부). 한국 시간이 필요하면 파이프라인에서 `date -u -d '+9 hours' '+%Y-%m-%d %H:%M:%S'`로 만든 값을 파라미터로 받아 `StringToTimestamp`로 변환 |
 | 다음 단계 | 파이프라인: 메타 읽기(Bash) → Loop → Run DataStage job |
+
+---
+
+# EAM (Maximo, IBM Db2) ETL
+
+위 MS SQL ETL과 구조는 같고 원천 노드만 다릅니다. 시험 시 테이블 1개(100행) 적재 확인 완료 (2026-12-21).
+
+| 노드 | 설정 |
+|---|---|
+| **IBM Db2 for DataStage** | 출력 탭: SQL 생성 해제, 따옴표로 묶인 ID 사용 해제, 파티션된 읽기 해제, 나머지 기본값 |
+| Transformer | 출력 링크 RCP, 컬럼 4개 (`src_sys_cd` derivation = 파라미터 `src_sys_cd`) |
+| watsonx.data Presto | 카탈로그 `raw_struct`, 스키마 `#tgt_schema#`, 테이블 `#tgt_tbl#`, Append, Ingest, 파티션 `base_dt` |
+
+Db2 선택 명령문 (컬럼은 대괄호 없이, 소문자여도 Db2가 대문자로 찾음):
+
+```sql
+SELECT #col_list#
+FROM #src_table#
+WHERE #where_cond#
+FETCH FIRST 100 ROWS ONLY
+WITH UR
+```
+
+flow 파라미터 (모두 String, 기본값 없음): `col_list`, `src_table`, `where_cond`, `tgt_schema`, `tgt_tbl`, `src_sys_cd`
+
+메타 테이블에 EAM 테이블 넣기 (Iceberg `raw_struct.eam`에 DDL이 있는 테이블 전부):
+
+```sql
+INSERT INTO raw_struct.temp.temp_tbl_meta
+SELECT 'eam', 'maximo', table_name, '1=1', 'Y'
+FROM raw_struct.information_schema.tables
+WHERE table_schema = 'eam' AND table_type = 'BASE TABLE';
+```
+
+# 파이프라인
+
+```
+[1] Bash: 대상 테이블 목록  →  [Loop]  →  [2] Bash: 테이블 정보  →  [3] Run DataStage job
+```
+
+| 노드 | 스크립트 | 환경 변수 | 출력 변수 |
+|---|---|---|---|
+| 1. Run Bash script (Loop 밖) | [`pipeline/1_meta_list.sh`](pipeline/1_meta_list.sh) | `PRESTO_URL`, `PRESTO_USER`, `PRESTO_PASSWORD`, `SRC_SYS_CD` | `target_list` |
+| Loop in sequence | - | 목록: 1번 노드의 `target_list` | (item) |
+| 2. Run Bash script (Loop 안) | [`pipeline/2_table_info.sh`](pipeline/2_table_info.sh) | 1번과 같음 + `TBL` = Loop의 item | `src_table`, `tgt_schema`, `tgt_tbl`, `where_cond`, `col_list` |
+| 3. Run DataStage job (Loop 안) | - | job 파라미터 6개 ← 2번 노드 출력 5개 + `src_sys_cd` | - |
+
+- Loop 목록에는 **테이블 이름만** 담습니다. 컬럼 목록까지 담으면 89개 테이블 목록이 변수 크기 제한(2KB)을 넘기 때문입니다. 컬럼 목록은 Loop 안에서 테이블마다 따로 읽습니다.
+- 두 스크립트 모두 맨 위 인증서만 연결 asset과 같은 내용으로 바꿉니다.
+- `PRESTO_USER` = `ibmlhapikey_로그인아이디`, `PRESTO_PASSWORD` = 암호화 파이프라인 매개변수(API 키)
+- 2번 로그에 `col_list가 2KB를 넘음`이 나오는 테이블은 컬럼이 많은 테이블입니다. 실패하면 그 테이블만 따로 처리 방법을 정합니다.
+
+남은 것: 실패 시 로그 테이블 기록, 한국 시각 파라미터(`base_dt`, `ld_dtm`), 같은 날짜 재실행용 이전 SQL
