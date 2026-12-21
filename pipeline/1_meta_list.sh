@@ -1,5 +1,5 @@
 # [파이프라인 노드 1] 메타 테이블에서 대상 테이블 목록 읽기 (Loop 밖)
-# 환경 변수: PRESTO_URL, PRESTO_USER, PRESTO_PASSWORD, SRC_SYS_CD / 출력 변수: target_list
+# 환경 변수: PRESTO_URL, PRESTO_USER, PRESTO_PASSWORD, SRC_SYS_CD / 출력 변수: target_list, base_dt
 
 # 1) SSL 인증서: 연결 asset에 넣은 것과 같은 내용
 cat > /tmp/wxd_ca.pem <<'PEM'
@@ -10,6 +10,7 @@ PEM
 
 # 2) 여기부터는 고치지 않음
 set -eu
+: "${target_list_PATH:?출력 변수 target_list 를 추가하세요}" "${base_dt_PATH:?출력 변수 base_dt 를 추가하세요}"
 PW="$PRESTO_PASSWORD"
 if [ -f "$PW" ]; then PW=$(cat "$PW"); fi
 ESC=$(printf '%s' "$PRESTO_USER:$PW" | sed 's/[\\"]/\\&/g')
@@ -43,4 +44,7 @@ BYTES=$(printf '%s' "$LIST" | wc -c)
 echo "대상 테이블 ${N}개, 목록 크기 ${BYTES} bytes"
 if [ "$BYTES" -gt 2000 ]; then echo "경고: 목록이 2KB를 넘음. use_yn으로 나눠서 실행하세요"; fi
 printf '%s' "$LIST" > "$target_list_PATH"
+BASE_DT=$(TZ=KST-9 date '+%Y-%m-%d')          # 배치 기준일 (한국 날짜, 서버 시간대와 무관)
+printf '%s' "$BASE_DT" > "$base_dt_PATH"
+echo "base_dt=$BASE_DT"
 echo "$LIST"

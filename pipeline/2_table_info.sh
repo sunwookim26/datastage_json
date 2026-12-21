@@ -1,6 +1,6 @@
 # [파이프라인 노드 2] 테이블 하나의 정보 읽기 (Loop 안)
 # 환경 변수: PRESTO_URL, PRESTO_USER, PRESTO_PASSWORD, SRC_SYS_CD, TBL(= Loop의 item)
-# 출력 변수: src_table, tgt_schema, tgt_tbl, where_cond, col_list
+# 출력 변수: src_table, tgt_schema, tgt_tbl, where_cond, col_list, ld_dtm
 
 # 1) SSL 인증서: 연결 asset에 넣은 것과 같은 내용
 cat > /tmp/wxd_ca.pem <<'PEM'
@@ -11,6 +11,9 @@ PEM
 
 # 2) 여기부터는 고치지 않음
 set -eu
+for v in src_table tgt_schema tgt_tbl where_cond col_list ld_dtm; do
+  p="${v}_PATH"; if [ -z "${!p:-}" ]; then echo "출력 변수 $v 를 추가하세요"; exit 1; fi
+done
 PW="$PRESTO_PASSWORD"
 if [ -f "$PW" ]; then PW=$(cat "$PW"); fi
 ESC=$(printf '%s' "$PRESTO_USER:$PW" | sed 's/[\\"]/\\&/g')
@@ -57,7 +60,8 @@ printf '%s' "$ROWS" | jq -j '.[0][1]' > "$tgt_schema_PATH"
 printf '%s' "$ROWS" | jq -j '.[0][2]' > "$tgt_tbl_PATH"
 printf '%s' "$ROWS" | jq -j '.[0][3]' > "$where_cond_PATH"
 printf '%s' "$COLS" > "$col_list_PATH"
+TZ=KST-9 date '+%Y-%m-%d %H:%M:%S' | tr -d '\n' > "$ld_dtm_PATH"   # 적재 시각 (한국 시각)
 BYTES=$(printf '%s' "$COLS" | wc -c)
 echo "src_table=$(cat "$src_table_PATH") tgt=raw_struct.$(cat "$tgt_schema_PATH").$(cat "$tgt_tbl_PATH") where=$(cat "$where_cond_PATH")"
-echo "col_list ${BYTES} bytes"
+echo "col_list ${BYTES} bytes, ld_dtm=$(cat "$ld_dtm_PATH")"
 if [ "$BYTES" -gt 2000 ]; then echo "경고: col_list가 2KB를 넘음. 파라미터 크기 제한에 걸릴 수 있음"; fi

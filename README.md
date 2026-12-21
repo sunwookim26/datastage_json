@@ -216,9 +216,9 @@ WHERE table_schema = 'eam' AND table_type = 'BASE TABLE';
 
 | 노드 | 스크립트 | 환경 변수 | 출력 변수 |
 |---|---|---|---|
-| 1. Run Bash script (Loop 밖) | [`pipeline/1_meta_list.sh`](pipeline/1_meta_list.sh) | `PRESTO_URL`, `PRESTO_USER`, `PRESTO_PASSWORD`, `SRC_SYS_CD` | `target_list` |
+| 1. Run Bash script (Loop 밖) | [`pipeline/1_meta_list.sh`](pipeline/1_meta_list.sh) | `PRESTO_URL`, `PRESTO_USER`, `PRESTO_PASSWORD`, `SRC_SYS_CD` | `target_list` (List), `base_dt` |
 | Loop in sequence | - | 목록: 1번 노드의 `target_list` | (item) |
-| 2. Run Bash script (Loop 안) | [`pipeline/2_table_info.sh`](pipeline/2_table_info.sh) | 1번과 같음 + `TBL` = Loop의 item | `src_table`, `tgt_schema`, `tgt_tbl`, `where_cond`, `col_list` |
+| 2. Run Bash script (Loop 안) | [`pipeline/2_table_info.sh`](pipeline/2_table_info.sh) | 1번과 같음 + `TBL` = Loop의 item | `src_table`, `tgt_schema`, `tgt_tbl`, `where_cond`, `col_list`, `ld_dtm` |
 | 3. Run DataStage job (Loop 안) | - | job 파라미터 6개 ← 2번 노드 출력 5개 + `src_sys_cd` | - |
 
 - Loop 목록에는 **테이블 이름만** 담습니다. 컬럼 목록까지 담으면 89개 테이블 목록이 변수 크기 제한(2KB)을 넘기 때문입니다. 컬럼 목록은 Loop 안에서 테이블마다 따로 읽습니다.
@@ -226,4 +226,4 @@ WHERE table_schema = 'eam' AND table_type = 'BASE TABLE';
 - `PRESTO_USER` = `ibmlhapikey_로그인아이디`, `PRESTO_PASSWORD` = 암호화 파이프라인 매개변수(API 키)
 - 2번 로그에 `col_list가 2KB를 넘음`이 나오는 테이블은 컬럼이 많은 테이블입니다. 실패하면 그 테이블만 따로 처리 방법을 정합니다.
 
-남은 것: 실패 시 로그 테이블 기록, 한국 시각 파라미터(`base_dt`, `ld_dtm`), 같은 날짜 재실행용 이전 SQL
+남은 작업(한국 시각, 같은 날짜 DELETE, 실패 기록, 89개 실행)은 **[eam_temp_process.md](eam_temp_process.md)** 순서대로 진행합니다. 실패 기록 스크립트: [`pipeline/3_fail_log.sh`](pipeline/3_fail_log.sh)
