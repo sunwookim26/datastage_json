@@ -10,7 +10,7 @@ EAM(Maximo) 테이블 3개로 파이프라인 적재까지 성공한 상태에�
 | [4](#4-같은-날짜-delete) | 같은 날짜 DELETE | Presto 노드 이전 SQL |
 | [5](#5-run-datastage-job-노드-연결) | job 노드 연결 | Run DataStage job |
 | [6](#6-3개로-다시-시험) | 3개로 다시 시험 | 실행 + DBeaver |
-| [7](#7-실패-처리) | 실패 처리 | 실패 기록 Bash, 오류 정책 |
+| [7](#7-실패-처리) | 실패 처리 | 기록 노드 2개, 링크 조건, 오류 정책 |
 | [8](#8-실패-시험) | 실패 시험 | 메타에 가짜 테이블 |
 | [9](#9-89개-전체-실행) | 89개 전체 실행 | 메타 `use_yn` |
 
@@ -122,47 +122,56 @@ GROUP BY base_dt;
 
 ## 7. 실패 처리
 
-테이블 하나가 실패해도 기록만 남기고 다음 테이블로 넘어가게 합니다. 실패할 수 있는 곳은 Loop 안의 두 노드입니다.
+테이블 하나가 실패해도 `fail_log`에 기록하고 다음 테이블로 넘어가게 합니다. 실패할 수 있는 곳은 Loop 안의 두 노드입니다.
 
-| 실패 지점 | 예 |
-|---|---|
-| 2번 Bash (테이블 정보) | DDL 없음, 메타 중복 |
-| 3번 Run DataStage job | 원천 조회 오류, 타입 변환 오류 |
-
-### 7-1. 실패 기록 노드 2개 추가 (Loop 안)
-
-**Run Bash script**를 2개 놓고, 스크립트는 둘 다 [`pipeline/3_fail_log.sh`](pipeline/3_fail_log.sh) (인증서만 바꾸기).
+| 실패 지점 | 예 | 기록 노드 |
+|---|---|---|
+| 2번 Bash (테이블 정보) | DDL 없음, 메타 중복 | `ParamFail_logging` |
+| 3번 Run DataStage job | 원천 조회 오류, 타입 변환 오류 | `ETL_Fail_logging` |
 
 ```
-[2] 테이블 정보 ──성공──→ [3] Run DataStage job ──실패──→ [4b] 실패 기록 (job)
+[2] 테이블 정보 ──(Completed)──→ [3] Run DataStage job ──(Failed)──→ [ETL_Fail_logging]
        │
-       └──실패──→ [4a] 실패 기록 (table_info)
+       └──(Failed)──→ [ParamFail_logging]
 ```
+
+### 7-1. 기록 노드 2개 (Loop 안, Run Bash script)
+
+두 노드 모두 스크립트는 [`pipeline/3_fail_log.sh`](pipeline/3_fail_log.sh) (인증서만 바꾸기). 출력 변수는 없습니다.
 
 환경 변수:
 
-| 이름 | 4a (table_info 실패) | 4b (job 실패) |
+| 이름 | ParamFail_logging | ETL_Fail_logging |
 |---|---|---|
-| `PRESTO_URL`, `PRESTO_USER`, `PRESTO_PASSWORD` | 1번과 같음 | 1번과 같음 |
+| `PRESTO_URL`, `PRESTO_USER` | 1번과 같음 | 1번과 같음 |
+| `PRESTO_PASSWORD` | 파이프라인 매개변수 `presto_password` | 파이프라인 매개변수 `presto_password` |
 | `SRC_SYS_CD` | `eam` | `eam` |
 | `TBL` | Loop → 항목(item) | Loop → 항목(item) |
 | `BASE_DT` | 1번 Bash → `base_dt` | 1번 Bash → `base_dt` |
 | `FAIL_STEP` | `table_info` (직접 입력) | `job` (직접 입력) |
-| `ERR_MSG` | (선택) 2번 노드가 내보내는 오류 정보가 있으면 연결 | (선택) job 노드가 내보내는 오류·상태 정보가 있으면 연결 |
-| `JOB_RUN_ID` | 비움 | (선택) job 노드의 실행 ID 출력이 있으면 연결 |
+| `ERR_MSG` | 2번 Bash → **Status message** | 3번 job → **Status message** |
 
-출력 변수는 없습니다. `ERR_MSG`, `JOB_RUN_ID`는 노드가 내보내는 값이 없으면 비워 둬도 기록은 됩니다. 실제 오류 내용은 파이프라인 실행 화면의 노드 로그에서 봅니다.
+- 노드 출력의 Status message는 실패 상태와 함께 남는 메시지라, 실패 이유가 `fail_log.err_msg`에 기록됩니다.
+- `JOB_RUN_ID`는 넣지 않습니다. job 실행 ID는 job 로그에서 확인합니다.
 
 ### 7-2. 링크 조건
 
-- 2번 → 4a, 3번 → 4b 링크를 **실패했을 때만** 실행되도록 조건을 설정합니다 (링크 또는 노드 설정의 실행 조건).
-- 2번 → 3번 링크는 **성공했을 때만**.
+링크에 마우스를 올리고 **Add condition** → 조건 유형 **Condition Response** → 이전 노드 상태 선택 → 저장.
 
-### 7-3. 오류 정책
+| 링크 | 선택할 상태 |
+|---|---|
+| 2번 → 3번 | **Completed** |
+| 2번 → ParamFail_logging | **Failed** |
+| 3번 → ETL_Fail_logging | **Failed**, **Completed with errors** |
 
-2번, 3번 노드와 Loop의 오류 정책을 **실패해도 파이프라인 계속**으로 바꿉니다. 그래야 실패한 테이블을 기록한 뒤 다음 테이블로 넘어갑니다.
+저장하면 링크에 조건 아이콘이 표시됩니다. 조건이 없는 링크는 앞 노드의 결과와 상관없이 실행되니, 세 링크 모두 조건을 겁니다.
 
-화면의 항목 이름이 다르면 그때 물어보세요.
+### 7-3. 노드 오류 정책
+
+2번 Bash와 3번 job 노드를 각각 열어 **Override default error policy** 체크 → **Continue pipeline on error**.
+
+- 이게 없으면 실패한 순간 파이프라인 전체가 멈추고, 기록 노드도 다음 테이블도 실행되지 않습니다.
+- 기록 노드 2개는 기본값 그대로 둡니다. 기록 자체가 실패하면(예: Presto 연결 문제) 멈추는 게 맞습니다.
 
 ## 8. 실패 시험
 
@@ -175,9 +184,9 @@ VALUES ('eam', 'maximo', 'zz_fail_test', '1=1', 'Y');
 
 실행 후:
 
-- [ ] `zz_fail_test`에서 2번 노드 실패 → 4a 실행
+- [ ] `zz_fail_test`에서 2번 노드 실패 → `ParamFail_logging` 실행
 - [ ] 나머지 3개 테이블은 정상 적재
-- [ ] `fail_log`에 한 행
+- [ ] `fail_log`에 한 행 (`fail_step` = `table_info`, `err_msg`에 실패 이유)
 
 ```sql
 SELECT * FROM raw_struct.temp.fail_log ORDER BY fail_dtm DESC;
@@ -190,7 +199,7 @@ DELETE FROM raw_struct.temp.temp_tbl_meta WHERE src_tbl = 'zz_fail_test';
 DELETE FROM raw_struct.temp.fail_log WHERE tgt_tbl = 'zz_fail_test';
 ```
 
-job 단계 실패(4b)도 시험하려면, 원천에 없는 컬럼이 Iceberg DDL에 있는 테이블처럼 job에서 오류가 나는 경우로 확인합니다. 마땅한 테이블이 없으면 실제 89개 실행 결과로 확인합니다.
+job 단계 실패(`ETL_Fail_logging`)도 시험하려면, 원천에 없는 컬럼이 Iceberg DDL에 있는 테이블처럼 job에서 오류가 나는 경우로 확인합니다. 마땅한 테이블이 없으면 실제 89개 실행 결과로 확인합니다.
 
 ## 9. 89개 전체 실행
 
