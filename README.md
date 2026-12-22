@@ -218,7 +218,7 @@ WHERE table_schema = 'eam' AND table_type = 'BASE TABLE';
 |---|---|---|---|
 | 1. Run Bash script (Loop 밖) | [`pipeline/1_meta_list.sh`](pipeline/1_meta_list.sh) | `PRESTO_URL`, `PRESTO_USER`, `PRESTO_PASSWORD`, `SRC_SYS_CD` | `target_list` (List), `base_dt` |
 | Loop in sequence | - | 목록: 1번 노드의 `target_list` | (item) |
-| 2. Run Bash script (Loop 안) | [`pipeline/2_table_info.sh`](pipeline/2_table_info.sh) | 1번과 같음 + `TBL` = Loop의 item | `src_table`, `tgt_schema`, `tgt_tbl`, `where_cond`, `col_list`, `ld_dtm` |
+| 2. Run Bash script (Loop 안) | [`pipeline/2_table_info.sh`](pipeline/2_table_info.sh) | 1번과 같음 + `TBL` = Loop의 item, `COL_QUOTE` (MS SQL이면 `bracket`, Db2면 비움) | `src_table`, `tgt_schema`, `tgt_tbl`, `where_cond`, `col_list`, `ld_dtm` |
 | 3. Run DataStage job (Loop 안) | - | job 파라미터 6개 ← 2번 노드 출력 5개 + `src_sys_cd` | - |
 
 - Loop 목록에는 **테이블 이름만** 담습니다. 컬럼 목록까지 담으면 89개 테이블 목록이 변수 크기 제한(2KB)을 넘기 때문입니다. 컬럼 목록은 Loop 안에서 테이블마다 따로 읽습니다.

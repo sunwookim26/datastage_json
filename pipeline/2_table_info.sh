@@ -1,5 +1,6 @@
 # [파이프라인 노드 2] 테이블 하나의 정보 읽기 (Loop 안)
 # 환경 변수: PRESTO_URL, PRESTO_USER, PRESTO_PASSWORD, SRC_SYS_CD, TBL(= Loop의 item)
+#           COL_QUOTE(선택): 비움 = col1, col2 (Db2) / bracket = [col1], [col2] (MS SQL)
 # 출력 변수: src_table, tgt_schema, tgt_tbl, where_cond, col_list, ld_dtm
 
 # 1) SSL 인증서: 연결 asset에 넣은 것과 같은 내용
@@ -55,6 +56,11 @@ N=$(printf '%s' "$ROWS" | jq 'length')
 if [ "$N" -ne 1 ]; then echo "메타 테이블에 '$TBL' 행이 ${N}개 (1개여야 함)"; exit 1; fi
 COLS=$(printf '%s' "$ROWS" | jq -r '.[0][4] // ""')
 if [ -z "$COLS" ]; then echo "Iceberg에 raw_struct.$(printf '%s' "$ROWS" | jq -r '.[0][1]').$TBL 테이블이 없음 (DDL 먼저 실행)"; exit 1; fi
+case "${COL_QUOTE:-}" in
+  bracket) COLS=$(printf '%s' "$COLS" | sed -E 's/([^, ]+)/[\1]/g') ;;
+  "") ;;
+  *) echo "COL_QUOTE 값 오류: '$COL_QUOTE' (비움 또는 bracket)"; exit 1 ;;
+esac
 printf '%s' "$ROWS" | jq -j '.[0][0]' > "$src_table_PATH"
 printf '%s' "$ROWS" | jq -j '.[0][1]' > "$tgt_schema_PATH"
 printf '%s' "$ROWS" | jq -j '.[0][2]' > "$tgt_tbl_PATH"
