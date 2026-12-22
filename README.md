@@ -227,3 +227,33 @@ WHERE table_schema = 'eam' AND table_type = 'BASE TABLE';
 - 2번 로그에 `col_list가 2KB를 넘음`이 나오는 테이블은 컬럼이 많은 테이블입니다. 실패하면 그 테이블만 따로 처리 방법을 정합니다.
 
 남은 작업(한국 시각, 같은 날짜 DELETE, 실패 기록, 89개 실행)은 **[eam_temp_process.md](eam_temp_process.md)** 순서대로 진행합니다. 실패 기록 스크립트: [`pipeline/3_fail_log.sh`](pipeline/3_fail_log.sh)
+
+# 파이프라인: 시스템별 동시 실행 (LIMS1, LIMS2, 이후 EAM 등)
+
+메타 테이블을 **한 번** 읽어 시스템별 목록으로 나누고, 시스템마다 Loop 줄을 나란히 둡니다. 시스템끼리는 동시에, 시스템 안에서는 테이블을 순서대로 처리합니다.
+
+```
+                ┌→ lims1_list → [Loop] → [Parameters_lims1] ─(완료됨)→ [LIMS1_DataStage]
+[MetaTable] ────┤
+                └→ lims2_list → [Loop] → [Parameters_lims2] ─(완료됨)→ [LIMS2_DataStage]
+```
+
+| 노드 | 스크립트 / 설정 |
+|---|---|
+| **MetaTable** (1개) | [`pipeline/1_meta_split.sh`](pipeline/1_meta_split.sh). 환경 변수 `PRESTO_URL`, `PRESTO_USER`, `PRESTO_PASSWORD`, `SRC_SYS_CD`(선택), `BASE_DT`(선택). 출력 변수 `base_dt`(String) + 시스템마다 `<시스템>_list`(List) |
+| Loop (시스템마다) | 목록 입력: MetaTable → `<시스템>_list` |
+| Parameters (시스템마다) | [`pipeline/2_table_info.sh`](pipeline/2_table_info.sh). `SRC_SYS_CD` = 그 시스템, `TBL` = Loop 항목, MS SQL이면 `COL_QUOTE` = `bracket` |
+| DataStage job (시스템마다) | 그 시스템의 job. `p_base_dt` ← MetaTable → `base_dt`, 나머지 ← Parameters 출력, `src_sys_cd` = 그 시스템 |
+
+**MetaTable 실행 방법**
+
+| `SRC_SYS_CD` | 동작 |
+|---|---|
+| 비움 | 메타의 `use_yn='Y'` 전체를 읽어 시스템별 목록을 채움 |
+| `lims1` | lims1 목록만 채우고 나머지 목록은 빈 목록 → 그 Loop들은 돌지 않음 |
+| `lims1,lims2` | 두 시스템만 |
+
+- 파이프라인 매개변수(예: `run_sys`, `run_base_dt`)를 만들어 `SRC_SYS_CD`, `BASE_DT`에 연결해 두면, 실행할 때마다 시스템과 기준일을 고를 수 있습니다. 둘 다 비우면 전체 시스템, 오늘 한국 날짜.
+- **시스템 추가:** MetaTable에 출력 변수 `<시스템>_list` 하나 추가 → Loop 줄 하나 복사 후 값 변경. 스크립트는 고치지 않습니다.
+- 메타에 있는데 출력 변수가 없는 시스템은 로그에 `이번 실행에서 빠진 시스템`으로 표시됩니다.
+- 빈 목록이 들어간 Loop가 오류 없이 넘어가는지는 실제 환경에서 처음 한 번 확인이 필요합니다.
