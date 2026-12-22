@@ -257,3 +257,7 @@ WHERE table_schema = 'eam' AND table_type = 'BASE TABLE';
 - **시스템 추가:** MetaTable에 출력 변수 `<시스템>_list` 하나 추가 → Loop 줄 하나 복사 후 값 변경. 스크립트는 고치지 않습니다.
 - 메타에 있는데 출력 변수가 없는 시스템은 로그에 `이번 실행에서 빠진 시스템`으로 표시됩니다.
 - 빈 목록이 들어간 Loop가 오류 없이 넘어가는지는 실제 환경에서 처음 한 번 확인이 필요합니다.
+
+# EQUIS (Veeva Vault)
+
+객체 1개를 ETL 하나에서 수집하는 구조(설계안): **[equis_veeva_etl.md](equis_veeva_etl.md)**
