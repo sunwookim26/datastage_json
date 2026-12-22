@@ -140,3 +140,53 @@ EAM/LIMS ETL과 같음. 관리 컬럼 4개 앞에, `raw_struct`, `#tgt_schema#`,
 3. A만 만들어 Meta가 행으로 펼쳐지는지 (Peek 노드로 확인)
 4. A~D까지 붙여 VQL 1행이 나오는지 (Peek)
 5. E~G 붙여 적재
+
+---
+
+## 6. 진행 기록
+
+### 2026-12-22: REST_Auth 성공, REST_Meta 진행 중
+
+시험 flow: `REST_Auth → REST_Meta → Peek` (REST_Auth → Peek 단독은 성공)
+
+**REST_Auth (성공한 설정)**
+
+| 구분 | 설정 |
+|---|---|
+| Request | `POST https://{Vault}/api/v23.3/auth` |
+| Custom headers | `Content-Type: application/x-www-form-urlencoded`, `Accept: application/json` (Default value 칸) |
+| Request body | Type raw, Source text, `username=...&password=...` (한 줄, 특수문자는 % 인코딩) |
+| Response body | Text, Content type `application/json` |
+| Output 열 (모두 Nullable = 예, RCP 끔) | `sid` ← `RESPONSE_BODY.sessionId`, `resp_status` ← `RESPONSE_BODY.responseStatus`, `raw_json` ← `JSON.toJson(RESPONSE_BODY)` |
+
+**알게 된 것**
+
+| 항목 | 결과 |
+|---|---|
+| `RESPONSE_BODY.필드명` | **됨** (응답 JSON의 최상위 필드 꺼내기) |
+| `JSON.toJson(RESPONSE_BODY)` | **됨** (응답 전체를 문자열로) |
+| 자바스크립트식 함수 (`filter`, `map`, `indexOf`, `join`) | **안 됨** (오류) |
+| `RESPONSE_BODY.object.fields.length` | NULL (지원 안 되거나 Meta 조회 실패 때문인지 미확인) |
+| Output 열이 Nullable 아님 + 값이 NULL | job 실패 (`Cannot set NULL on the non-nullable field`) → **열은 Nullable = 예로** |
+| REST_Meta에서 입력 열 참조 `링크이름.sid` | **NULL** → `Authorization` 헤더가 비어 `INVALID_SESSION_ID` |
+
+**미해결: REST_Meta가 입력 열(sid)을 못 읽음**
+
+내일 확인할 순서:
+
+1. REST_Auth → REST_Meta 링크 이름을 정확히 확인 (대소문자)
+2. REST_Meta Output의 시험 열(`in_sid`) Derivation을 **expression 편집기의 입력 열 목록에서 클릭해서** 넣기 → 편집기가 넣어 주는 형식이 정답
+   - 편집기에 입력 열이 안 보이면: REST_Meta의 Input 탭에 링크가 잡혀 있는지 확인
+3. 같은 형식으로 `Authorization` 헤더 Derivation 수정 → Meta 조회 `SUCCESS` 확인
+4. 그래도 안 되면 대안: **REST 노드 하나에 요청 2개** (요청 0 인증, 요청 1 Meta)
+   - 편집 화면 위쪽 **Import example → 인증 토큰(auth token) 예제**를 새 REST 노드에 불러와, 앞 요청 응답 값을 다음 요청 헤더에 쓰는 문법과 변수 설정(Control 탭)을 확인
+5. Meta 조회가 되면 `raw_json`으로 필드 구조(`status` 값, 비활성 필드 존재 여부) 확인
+6. 필드 목록을 한 줄로 만드는 방법 결정 (REST 식으로는 배열 가공이 안 되므로)
+   - 후보 A: 배열을 행으로 펼쳐 Transformer(순차, `LastRow()`)에서 이어 붙이기 (설계안 C·D)
+   - 후보 B: Meta 응답 JSON 문자열을 JSON 파싱 노드로 펼친 뒤 A와 같이 처리
+   - 후보 C: VQL 생성은 파이프라인 Bash로 (`veeva_vql_test.sh` 1~3단계)
+
+**주의**
+
+- `sid`, `raw_json`에는 세션 값이 들어 있음 → 확인용 열은 확인 후 지우기
+- 시험용 비밀번호는 body에 직접 넣었음 → 정리 단계에서 암호화 파라미터로 교체
