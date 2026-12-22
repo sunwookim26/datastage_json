@@ -22,6 +22,10 @@ query() {   # $1 = SQL, 결과 행을 JSON 배열로 출력
   local res next err rows='[]'
   res=$(call -X POST --data-binary "$1" "${PRESTO_URL%/}/v1/statement") || { echo "Presto 호출 실패" >&2; return 1; }
   while true; do
+    if ! printf '%s' "$res" | jq -e 'type == "object"' >/dev/null 2>&1; then
+      echo "Presto 응답이 JSON이 아님 (PRESTO_URL이 Presto 엔진 주소인지 확인): $(printf '%s' "$res" | head -c 200 | tr '\n' ' ')" >&2
+      return 1
+    fi
     err=$(printf '%s' "$res" | jq -r '.error.message // empty')
     if [ -n "$err" ]; then echo "Presto 오류: $err" >&2; return 1; fi
     rows=$(printf '%s' "$res" | jq -c --argjson r "$rows" '$r + (.data // [])')
