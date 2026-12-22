@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS raw_struct.temp.fail_log (
     fail_step   varchar,        -- 실패한 단계 (table_info / job)
     err_msg     varchar,        -- 오류 내용 (받을 수 있는 만큼)
     job_run_id  varchar,        -- DataStage 실행 ID (job 단계 실패일 때)
-    fail_dtm    timestamp(6)    -- 기록 시각 (KST)
+    fail_dtm    timestamp       -- 기록 시각 (KST)
 ) WITH (format = 'PARQUET');
 ```
 
